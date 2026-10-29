@@ -1,0 +1,318 @@
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/AllSettings.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/AllSettings.kt
+index febcdec..b2ee372 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/AllSettings.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/AllSettings.kt
+@@ -94,6 +94,9 @@ object AllSettings : SettingsRegistry() {
+      */
+     val sustainedPerformance = boolSetting("sustainedPerformance", false)
+ 
++    /** Experimental SurfaceView rendering path for native-game sessions. Requires game restart. */
++    val experimentalDirectSurfaceView = boolSetting("experimentalDirectSurfaceView", false)
++
+     /**
+      * 游戏运行时请求系统切换到同分辨率最高刷新率档位（关闭则回落系统自适应刷新）
+      */
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/activities/VMActivity.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/activities/VMActivity.kt
+index 56c5abb..6448f5e 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/activities/VMActivity.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/activities/VMActivity.kt
+@@ -24,15 +24,20 @@ import android.content.Intent
+ import android.content.pm.ActivityInfo
+ import android.content.res.Configuration
+ import android.graphics.Bitmap
++import android.view.PixelCopy
+ import android.graphics.SurfaceTexture
+ import android.hardware.display.DisplayManager
+ import android.os.Build
+ import android.os.Bundle
++import android.os.Handler
++import android.os.Looper
+ import android.os.SystemClock
+ import android.view.Display
+ import android.view.InputDevice
+ import android.view.KeyEvent
+ import android.view.Surface
++import android.view.SurfaceHolder
++import android.view.SurfaceView
+ import android.view.TextureView
+ import android.view.TextureView.SurfaceTextureListener
+ import android.view.ViewGroup
+@@ -367,7 +372,7 @@ class VMViewModel : ViewModel() {
+     }
+ }
+ 
+-class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
++class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener, SurfaceHolder.Callback {
+     override fun isIgnoreNotch(): Boolean = AllSettings.gameFullScreen.getValue()
+ 
+     private val errorViewModel: ErrorViewModel by viewModels()
+@@ -382,7 +387,15 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
+ 
+     /** View used to locate the layout hosting SDL's text input bridge. */
+     private var gameTextureView: TextureView? = null
++    private var gameSurfaceView: SurfaceView? = null
+ 
++    // Experimental, opt-in GPU buffer path; read on session creation (restart required).
++    private var leanSurfaceMode = false
++
++    // PixelCopy is only used by the opt-in SurfaceView mode while magnifier is visible.
++    // Keep one request in flight to avoid overlapping writes to the same Bitmap.
++    private val magnifierCopyHandler = Handler(Looper.getMainLooper())
++    private var magnifierCopyInFlight = false
+     private var magnifierBitmap: Bitmap? = null
+     private var magnifierFrame by mutableStateOf<ImageBitmap?>(null)
+     private var magnifierFrameVersion by mutableLongStateOf(0L)
+@@ -397,23 +410,47 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
+ 
+     private fun captureMagnifierFrame() {
+         if (!vmViewModel.inputMagnifierState.isVisible) return
+-        val textureView = gameTextureView ?: return
+-        val width = textureView.width
+-        val height = textureView.height
+-        if (!textureView.isAvailable || width <= 0 || height <= 0) return
++
++        val textureView = gameTextureView
++        val surfaceView = if (leanSurfaceMode) gameSurfaceView else null
++        val targetWidth = textureView?.width ?: surfaceView?.width ?: return
++        val targetHeight = textureView?.height ?: surfaceView?.height ?: return
++        if (targetWidth <= 0 || targetHeight <= 0) return
++        if (textureView != null && !textureView.isAvailable) return
+ 
+         val bitmap = magnifierBitmap
+-            ?.takeIf { it.width == width && it.height == height }
+-            ?: createBitmap(width, height).also {
++            ?.takeIf { it.width == targetWidth && it.height == targetHeight }
++            ?: createBitmap(targetWidth, targetHeight).also {
+                 magnifierBitmap = it
+                 magnifierFrame = it.asImageBitmap()
+             }
+-        val captured = runCatching {
+-            textureView.getBitmap(bitmap)
+-        }.getOrNull() ?: return
+ 
+-        if (magnifierFrame == null) magnifierFrame = captured.asImageBitmap()
+-        magnifierFrameVersion++
++        if (surfaceView != null) {
++            if (!surfaceView.holder.surface.isValid || magnifierCopyInFlight) return
++            magnifierCopyInFlight = true
++            // PixelCopy preserves the original magnifier without drawing through the
++            // Compose gameplay layer; it is never active when the magnifier is closed.
++            try {
++                PixelCopy.request(surfaceView, bitmap, { result ->
++                    magnifierCopyInFlight = false
++                    if (result == PixelCopy.SUCCESS && vmViewModel.inputMagnifierState.isVisible
++                        && !isDestroyed
++                    ) {
++                        magnifierFrameVersion++
++                    }
++                }, magnifierCopyHandler)
++            } catch (e: IllegalArgumentException) {
++                // Can occur briefly if the SurfaceView is detached or resizing.
++                magnifierCopyInFlight = false
++            }
++            return
++        }
++
++        if (textureView != null) {
++            val captured = runCatching { textureView.getBitmap(bitmap) }.getOrNull() ?: return
++            if (magnifierFrame == null) magnifierFrame = captured.asImageBitmap()
++            magnifierFrameVersion++
++        }
+     }
+ 
+     override fun onCreate(savedInstanceState: Bundle?) {
+@@ -460,6 +497,9 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
+             withHandler { onGraphicOutput() }
+         }
+ 
++        leanSurfaceMode = withHandler { type == HandlerType.GAME } &&
++                AllSettings.experimentalDirectSurfaceView.getValue()
++
+         window?.apply {
+             setBackgroundDrawable(NativeColor.BLACK.toDrawable())
+             if (AllSettings.sustainedPerformance.getValue()) {
+@@ -682,9 +722,14 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
+                 )
+             }
+         }
++        val renderSizeChanged = lastWindowSize != newSize
+         lastWindowSize = newSize
+ 
+         gameTextureView?.surfaceTexture?.setDefaultBufferSize(newSize.width, newSize.height)
++        // Avoid a SurfaceHolder.surfaceChanged -> resize feedback loop.
++        if (leanSurfaceMode && renderSizeChanged) {
++            gameSurfaceView?.holder?.setFixedSize(newSize.width, newSize.height)
++        }
+         ZLBridgeStates.onWindowChange()
+         CallbackBridge.sendUpdateWindowSize(newSize.width, newSize.height)
+         if (SdlBridge.sdlEnabled) {
+@@ -872,10 +917,13 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
+     }
+ 
+     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+-        val nativeSurface = Surface(surface)
++        onNativeSurfaceAvailable(Surface(surface), width, height, surface)
++    }
++
++    private fun onNativeSurfaceAvailable(nativeSurface: Surface, width: Int, height: Int, source: Any) {
+         gameSurface = nativeSurface
+         applyMaxRefreshRatePolicy()
+-        SdlBridge.prepareSurface(this, nativeSurface, gameTextureView?.parent as? ViewGroup, surface)
++        SdlBridge.prepareSurface(this, nativeSurface, (gameTextureView ?: gameSurfaceView)?.parent as? ViewGroup, source)
+         //游戏请求 GLFW direct gamepad 时的通知接收方
+         CallbackBridge.setDirectGamepadEnableHandler {
+             LoggerBridge.append("ZalithLauncher: Direct gamepad handler enabled")
+@@ -896,7 +944,9 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
+             val currentSize = refreshWindowSize(screenSize = screenSize)
+             withHandler {
+                 execute(
+-                    surface = Surface(surface),
++                    // Preserve legacy TextureView Surface ownership semantics.
++                    // SurfaceView exposes a holder-owned Surface and must not wrap/release it.
++                    surface = if (source is SurfaceTexture) Surface(source) else nativeSurface,
+                     screenSize = currentSize,
+                     scope = lifecycleScope
+                 )
+@@ -910,16 +960,38 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
+     }
+ 
+     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
++        onNativeSurfaceDestroyed(surface)
++        return true
++    }
++
++    override fun surfaceCreated(holder: SurfaceHolder) = Unit
++
++    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
++        if (width <= 0 || height <= 0) return
++        if (gameSurface !== holder.surface) {
++            onNativeSurfaceAvailable(holder.surface, width, height, holder)
++        } else if (!withHandler { mIsSurfaceDestroyed }) {
++            requestRefreshWindowSize(screenSize = referenceScreenSize(fallback = IntSize(width, height)))
++        }
++    }
++
++    override fun surfaceDestroyed(holder: SurfaceHolder) {
++        onNativeSurfaceDestroyed(holder)
++    }
++
++    private fun onNativeSurfaceDestroyed(source: Any) {
++        // A recreated SurfaceView may start with default buffer dimensions.
++        // Force the fixed render size to be reapplied for the new surface generation.
++        if (leanSurfaceMode) lastWindowSize = null
+         gameSurface = null
+         val nativeSurface = SDLSurface.getNativeSurface()
+-        if (SdlBridge.beginSurfaceDestroy(surface, nativeSurface)) {
++        if (SdlBridge.beginSurfaceDestroy(source, nativeSurface)) {
+             if (SdlBridge.sdlEnabled) {
+                 SDLActivity.getSDLSurface()?.surfaceDestroyed()
+             }
+             SdlBridge.unregisterSurface(nativeSurface)
+         }
+         withHandler { mIsSurfaceDestroyed = true }
+-        return true
+     }
+ 
+     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
+@@ -976,20 +1048,33 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
+                         IntOffset(0, -bottomPadding)
+                     },
+                 factory = { context ->
+-                    TextureView(context).apply {
+-                        isOpaque = true
+-                        alpha = 1.0f
+-                        surfaceTextureListener = this@VMActivity
+-                        setOnApplyWindowInsetsListener { v, insets ->
+-                            if (SdlBridge.sdlEnabled && Build.VERSION.SDK_INT >= 30) {
+-                                SDLActivity.notifyImeVisibilityChanged(
+-                                    insets.isVisible(AndroidWindowInsets.Type.ime())
+-                                )
++                    if (leanSurfaceMode) {
++                        SurfaceView(context).apply {
++                            setZOrderOnTop(false) // Compose controls must remain above game.
++                            holder.addCallback(this@VMActivity)
++                            setOnApplyWindowInsetsListener { v, insets ->
++                                if (SdlBridge.sdlEnabled && Build.VERSION.SDK_INT >= 30) {
++                                    SDLActivity.notifyImeVisibilityChanged(
++                                        insets.isVisible(AndroidWindowInsets.Type.ime())
++                                    )
++                                }
++                                v.onApplyWindowInsets(insets)
+                             }
+-                            v.onApplyWindowInsets(insets)
+-                        }
+-                    }.also { texture ->
+-                        gameTextureView = texture
++                        }.also { gameSurfaceView = it }
++                    } else {
++                        TextureView(context).apply {
++                            isOpaque = true
++                            alpha = 1.0f
++                            surfaceTextureListener = this@VMActivity
++                            setOnApplyWindowInsetsListener { v, insets ->
++                                if (SdlBridge.sdlEnabled && Build.VERSION.SDK_INT >= 30) {
++                                    SDLActivity.notifyImeVisibilityChanged(
++                                        insets.isVisible(AndroidWindowInsets.Type.ime())
++                                    )
++                                }
++                                v.onApplyWindowInsets(insets)
++                            }
++                        }.also { gameTextureView = it }
+                     }
+                 }
+             )
+@@ -1010,8 +1095,18 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
+                     )
+                 }
+             )
+-            LaunchedEffect(vmViewModel.inputMagnifierState.isVisible) {
+-                if (vmViewModel.inputMagnifierState.isVisible) captureMagnifierFrame()
++            LaunchedEffect(vmViewModel.inputMagnifierState.isVisible, leanSurfaceMode) {
++                if (!vmViewModel.inputMagnifierState.isVisible) return@LaunchedEffect
++                if (!leanSurfaceMode) {
++                    captureMagnifierFrame()
++                } else {
++                    // SurfaceView has no onSurfaceTextureUpdated frame callbacks;
++                    // update the magnifier only while displayed, never during gameplay.
++                    while (vmViewModel.inputMagnifierState.isVisible) {
++                        captureMagnifierFrame()
++                        delay(16L)
++                    }
++                }
+             }
+         }
+     }
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/RendererSettingsScreen.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/RendererSettingsScreen.kt
+index aa0eede..cdafd0a 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/RendererSettingsScreen.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/RendererSettingsScreen.kt
+@@ -320,6 +320,14 @@ fun RendererSettingsScreen(
+                         summary = stringResource(R.string.settings_renderer_max_refresh_rate_summary)
+                     )
+ 
++                    SwitchSettingsCard(
++                        modifier = Modifier.fillMaxWidth(),
++                        position = CardPosition.Middle,
++                        unit = AllSettings.experimentalDirectSurfaceView,
++                        title = stringResource(R.string.settings_renderer_direct_surface_title),
++                        summary = stringResource(R.string.settings_renderer_direct_surface_summary)
++                    )
++
+                     if (checkVulkanSupport(LocalContext.current.packageManager)) {
+                         var adrenoGPUAlert by remember { mutableStateOf(false) }
+ 
+diff --git a/ZalithLauncher/src/main/res/values/strings.xml b/ZalithLauncher/src/main/res/values/strings.xml
+index 97afdf1..0920f53 100644
+--- a/ZalithLauncher/src/main/res/values/strings.xml
++++ b/ZalithLauncher/src/main/res/values/strings.xml
+@@ -1860,6 +1860,8 @@
+     <string name="settings_renderer_max_refresh_rate_title">Request Max Refresh Rate</string>
+     <!-- Summary of the request max refresh rate switch in the Renderer settings tab -->
+     <string name="settings_renderer_max_refresh_rate_summary">Request the display to switch to the highest refresh rate supported at the current resolution, lifting the frame rate cap on some devices</string>
++    <string name="settings_renderer_direct_surface_title">Experimental Direct Surface Rendering</string>
++    <string name="settings_renderer_direct_surface_summary">Try SurfaceView instead of TextureView for native Minecraft rendering. Requires restarting the game. May break overlays, magnifier, or Vulkan surface recovery; keep disabled unless testing.</string>
+     <!-- Switch title in the Renderer settings tab to log converted shader code to a file -->
+     <string name="settings_renderer_shader_dump_title">Shader Logging</string>
+     <!-- Summary of the shader logging switch in the Renderer settings tab -->
+
+[executed on device: localhost (0b3faf1c-4d24-409d-b8b1-6d93d245ab78)]
