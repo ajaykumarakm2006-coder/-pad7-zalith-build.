@@ -314,5 +314,3 @@ index 97afdf1..0920f53 100644
      <!-- Switch title in the Renderer settings tab to log converted shader code to a file -->
      <string name="settings_renderer_shader_dump_title">Shader Logging</string>
      <!-- Summary of the shader logging switch in the Renderer settings tab -->
-
-[executed on device: localhost (0b3faf1c-4d24-409d-b8b1-6d93d245ab78)]
