@@ -1,10 +1,16 @@
 package org.pad7.prismanative;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
+import java.nio.charset.CodingErrorAction;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -13,35 +19,44 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
- * Opt-in ZIP shader source provider. Exactly two VulkanMod terrain stages
- * are supported by v0.3. Missing/bad packs always fall back to built-in
- * VulkanMod sources; user-supplied syntactically invalid GLSL can still fail
- * native shader compilation, so use test profiles and known-good samples.
+ * Legacy native-format, opt-in terrain-pack loader. Never touches other shader
+ * stages, user worlds, launcher settings or the Vulkan backend.
+ *
+ * M0 only verifies input bounds and the expected stage container; it does not
+ * guarantee SPIR-V compilation or transactional GPU pipeline activation.
  */
 public final class NativePackSource {
     private static final System.Logger LOG = System.getLogger("PrismaNative");
     private static final Set<String> STAGES = Set.of(
             "terrain/terrain.vsh", "terrain/terrain.fsh"
     );
+    private static final int MAX_CONFIG_BYTES = 8192;
+    private static final int MAX_MANIFEST_BYTES = 8192;
     private static final int MAX_STAGE_BYTES = 256 * 1024;
+    private static final int MAX_ARCHIVE_ENTRIES = 128;
+    private static final String EXACT_SHADER_DIRECTORY = "/assets/vulkanmod/shaders/basic/";
     private static volatile Snapshot snapshot;
 
-    private record Snapshot(String name, Map<String, String> stages) {
-        static Snapshot disabled() { return new Snapshot("disabled", Map.of()); }
+    private record Snapshot(String name, Map<String, String> stages, String status) {
+        static Snapshot disabled(String status) {
+            return new Snapshot("disabled", Map.of(), status);
+        }
     }
 
     private NativePackSource() {}
 
-    public static void initialize(Path gameDir) {
-        loadOnce(gameDir);
+    public static void initialize(Path gameDir) { loadOnce(gameDir); }
+
+    public static String status() {
+        Snapshot current = snapshot;
+        return current == null ? "not initialized" : current.status();
     }
 
     private static Snapshot loadOnce(Path gameDir) {
-        Snapshot current = snapshot;
-        if (current != null) return current;
+        Snapshot result = snapshot;
+        if (result != null) return result;
         synchronized (NativePackSource.class) {
-            if (snapshot != null) return snapshot;
-            snapshot = readConfiguration(gameDir);
+            if (snapshot == null) snapshot = readConfiguration(gameDir);
             return snapshot;
         }
     }
@@ -51,99 +66,121 @@ public final class NativePackSource {
         Properties settings = new Properties();
         try {
             if (!Files.isRegularFile(config)) {
-                LOG.log(System.Logger.Level.INFO,
-                        "PrismaNative OFF: config/prismanative.properties missing");
-                return Snapshot.disabled();
+                return Snapshot.disabled("OFF: configuration missing");
+            }
+            if (Files.size(config) > MAX_CONFIG_BYTES) {
+                throw new IOException("Configuration exceeds 8192 bytes");
             }
             try (InputStream in = Files.newInputStream(config)) {
-                settings.load(in);
+                settings.load(new ByteArrayInputStream(boundedRead(in, MAX_CONFIG_BYTES)));
             }
             if (!Boolean.parseBoolean(settings.getProperty("enabled", "false"))) {
-                LOG.log(System.Logger.Level.INFO, "PrismaNative OFF by configuration");
-                return Snapshot.disabled();
+                return Snapshot.disabled("OFF: disabled in configuration");
             }
             String filename = settings.getProperty("pack", "").trim();
             if (filename.isEmpty() || filename.length() > 120
                     || filename.contains("/") || filename.contains("\\")
                     || filename.startsWith(".") || !filename.endsWith(".zip")) {
-                LOG.log(System.Logger.Level.WARNING, "PrismaNative pack name invalid, falling back");
-                return Snapshot.disabled();
+                throw new IOException("Pack name must be a single ZIP filename");
             }
             Path directory = gameDir.resolve("shaderpacks").toRealPath();
             Path file = directory.resolve(filename);
             if (!Files.isRegularFile(file) || Files.isSymbolicLink(file)
                     || !file.toRealPath().getParent().equals(directory)) {
-                LOG.log(System.Logger.Level.WARNING, "PrismaNative pack unavailable, falling back");
-                return Snapshot.disabled();
+                throw new IOException("Selected pack missing or unsafe");
             }
             try (ZipFile zip = new ZipFile(file.toFile())) {
-                Properties manifest = new Properties();
-                ZipEntry info = zip.getEntry("prisma-pack.properties");
-                if (info == null || info.getSize() > 8192) {
-                    throw new IOException("Missing or oversized manifest");
+                int entryCount = 0;
+                HashSet<String> names = new HashSet<>();
+                for (var entries = zip.entries(); entries.hasMoreElements();) {
+                    ZipEntry entry = entries.nextElement();
+                    if (++entryCount > MAX_ARCHIVE_ENTRIES) {
+                        throw new IOException("Pack has too many entries");
+                    }
+                    String name = entry.getName();
+                    if (!names.add(name) || name.startsWith("/")
+                            || name.contains("../") || name.contains("\\")
+                            || name.contains("//")) {
+                        throw new IOException("Duplicate or unsafe ZIP entry: " + name);
+                    }
                 }
+                ZipEntry info = zip.getEntry("prisma-pack.properties");
+                if (info == null || info.isDirectory()
+                        || info.getSize() > MAX_MANIFEST_BYTES) {
+                    throw new IOException("Missing or oversized pack manifest");
+                }
+                Properties manifest = new Properties();
                 try (InputStream in = zip.getInputStream(info)) {
-                    byte[] bytes = boundedRead(in, 8192);
-                    manifest.load(new java.io.ByteArrayInputStream(bytes));
+                    manifest.load(new ByteArrayInputStream(
+                            boundedRead(in, MAX_MANIFEST_BYTES)));
                 }
                 if (!"1".equals(manifest.getProperty("format"))
                         || !"vulkanmod-terrain".equals(manifest.getProperty("target"))) {
-                    throw new IOException("Unsupported native pack format/target");
+                    throw new IOException("Unsupported pack format / Vulkan backend");
                 }
-                java.util.HashMap<String, String> shaders = new java.util.HashMap<>();
+                Map<String, String> shaders = new HashMap<>();
                 for (String name : STAGES) {
                     ZipEntry entry = zip.getEntry("shaders/basic/" + name);
-                    if (entry == null || entry.isDirectory() || entry.getSize() > MAX_STAGE_BYTES) {
-                        throw new IOException("Missing/oversized stage " + name);
+                    if (entry == null || entry.isDirectory()
+                            || entry.getSize() > MAX_STAGE_BYTES) {
+                        throw new IOException("Missing or oversized shader " + name);
                     }
                     byte[] bytes;
                     try (InputStream in = zip.getInputStream(entry)) {
                         bytes = boundedRead(in, MAX_STAGE_BYTES);
                     }
-                    String source = new String(bytes, StandardCharsets.UTF_8);
-                    if (!source.stripLeading().startsWith("#version")) {
-                        throw new IOException("GLSL stage lacks #version: " + name);
+                    String source = strictUtf8(bytes);
+                    if (source.startsWith("\uFEFF")) source = source.substring(1);
+                    // #version must be the first actual directive. Do not allow
+                    // leading whitespace: upstream macro injection is line-based.
+                    if (!source.matches("(?s)^#version[ \\t]+[0-9]{3}[^\\r\\n]*\\r?\\n.*")) {
+                        throw new IOException("Invalid first-line GLSL #version: " + name);
                     }
                     shaders.put(name, source);
                 }
-                LOG.log(System.Logger.Level.INFO,
-                        "PrismaNative loaded " + filename + " with two native terrain stages");
-                return new Snapshot(filename, Map.copyOf(shaders));
+                Snapshot loaded = new Snapshot(filename, Map.copyOf(shaders),
+                        "READY: " + filename + " (2 VulkanMod terrain stages)");
+                LOG.log(System.Logger.Level.INFO, loaded.status());
+                return loaded;
             }
-        } catch (IOException | SecurityException e) {
-            LOG.log(System.Logger.Level.WARNING,
-                    "PrismaNative native pack load failed; using original VulkanMod shaders: "
-                            + e.getMessage());
-            return Snapshot.disabled();
+        } catch (IOException | RuntimeException e) {
+            String message = "OFF: " + e.getClass().getSimpleName() + ": " + e.getMessage();
+            LOG.log(System.Logger.Level.WARNING, message + "; using stock VulkanMod shaders");
+            return Snapshot.disabled(message);
         }
+    }
+
+    private static String strictUtf8(byte[] bytes) throws CharacterCodingException {
+        return StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes)).toString();
     }
 
     private static byte[] boundedRead(InputStream input, int limit) throws IOException {
         byte[] bytes = input.readNBytes(limit + 1);
-        if (bytes.length > limit) throw new IOException("ZIP entry expanded beyond safe limit");
+        if (bytes.length > limit) throw new IOException("Entry expanded beyond safe limit");
         return bytes;
     }
 
     public static String getOverride(Path gameDir, String path, String shaderName) {
         if (path == null || shaderName == null || !STAGES.contains(shaderName)) return null;
-        // Other Minecraft, VulkanMod and mod-owned shader sources are untouched.
-        if (!path.endsWith("/assets/vulkanmod/shaders/basic/")
-                && !path.contains("/assets/vulkanmod/shaders/basic/")) return null;
+        if (!path.endsWith(EXACT_SHADER_DIRECTORY)) return null;
         return loadOnce(gameDir).stages().get(shaderName);
     }
 
+    /** Match VulkanMod's own #define insertion semantics, including "NAME value". */
     public static String injectDefines(String source, List<String> defines) {
         if (defines == null || defines.isEmpty()) return source;
         int firstLine = source.indexOf('\n');
         if (firstLine < 0) return source;
         StringBuilder macros = new StringBuilder();
         for (String define : defines) {
-            if (!define.matches("[A-Za-z_][A-Za-z0-9_]*(?:=[A-Za-z0-9_]+)?")) {
-                continue;
+            if (define != null && !define.contains("\n") && !define.contains("\r")) {
+                macros.append("#define ").append(define).append('\n');
             }
-            macros.append("#define ").append(define.replace('=', ' ')).append('\n');
         }
-        return source.substring(0, firstLine + 1) + macros +
-                source.substring(firstLine + 1);
+        return source.substring(0, firstLine + 1)
+                + macros + source.substring(firstLine + 1);
     }
 }

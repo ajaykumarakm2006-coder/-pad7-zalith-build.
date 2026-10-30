@@ -1,0 +1,52 @@
+name: PrismaNative M0 - verified Fabric build
+
+on:
+  push:
+    branches:
+      - pad7/prismanative-m0-build
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Generate native ZIP samples
+        run: python3 shader-engine/samples/build_samples.py
+      - name: Run legacy loader checks
+        run: bash shader-engine/tests/test_native_pack_source.sh
+      - name: Run 13 bounded ZIP/config checks
+        run: python3 shader-engine/tests/test_loader_negative_cases.py
+      - name: Build Fabric mod
+        working-directory: shader-engine
+        run: ./gradlew build --no-daemon --console=plain
+      - name: Validate JAR metadata
+        run: |
+          python3 - <<'PY'
+          import json, zipfile
+          p='shader-engine/build/libs/PrismaNativeEngine-0.3.1-m0-preview.jar'
+          with zipfile.ZipFile(p) as jar:
+            assert jar.testzip() is None
+            assert json.loads(jar.read('fabric.mod.json'))['version']=='0.3.1-m0-preview'
+            assert 'org/pad7/prismanative/backend/vulkanmod/VulkanModMixinPlugin.class' in jar.namelist()
+          print('Verified M0 Fabric output')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PrismaNativeEngine-v0.3.1-M0-preview
+          path: |
+            shader-engine/build/libs/PrismaNativeEngine-0.3.1-m0-preview.jar
+            shader-engine/dist/PrismaNative-*.zip
+            shader-engine/README.md
+            docs/validation/M0.md
+          if-no-files-found: error
+          retention-days: 14

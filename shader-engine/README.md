@@ -1,43 +1,43 @@
-# PrismaNative Engine v0.3-alpha (MC Java 1.21.11 / Fabric / VulkanMod Android)
+# PrismaNative Engine 0.3.1 M0 preview
 
-This is an isolated **standalone shader loader Fabric mod** for VulkanMod's existing Vulkan pipeline, not the complete shader engine. Intended to be tested on non-root Xiaomi Pad 7 / ZalithLauncher2.
+Android-first Fabric shader engine workstream for Minecraft Java 1.21.11 and VulkanMod Android.
 
-## Implemented
+This build implements milestone M0 (reproducible build, legacy ZIP loader hardening, guarded ABI hook and ARM64 shaderc smoke tests). It is NOT a complete Iris/Vitrail shader engine or a Bedrock shader-pack converter. It still changes only the VulkanMod terrain shader sources for two native ZIP packs, without adding new rendering passes.
 
-- Optional ZIP native shader-pack loading from the current Minecraft profile's shaderpacks directory.
-- Pack selection by config/prismanative.properties, requires Minecraft restart.
-- Stage scope: shaders/basic/terrain/terrain.vsh and shaders/basic/terrain/terrain.fsh only.
-- No new render pass, render target, sampler, extra pipeline, graphics backend, gameplay/input/HUD/UI changes.
-- Invalid or missing ZIP/disabled config returns original VulkanMod GLSL. Arbitrary user-authored GLSL syntax errors can still fail Vulkan shader compilation.
-- Two example native packs use existing Minecraft packed block-/sky-light data to tint lit surfaces without globally brightening unlit regions.
-- The sample shaders do not create dynamic torch illumination, cast shadows, volumetric fog, SSR, AO, or real water effects.
+## Changes from v0.3
+- A Mixin plugin checks ShaderLoadUtil's Java method bytecode signatures before allowing the experimental shader-source hook. Incompatible/missing ABI disables the hook. A signature match does not prove Vulkan driver compatibility.
+- The native ZIP loader now rejects malformed config escapes, unsafe and duplicate ZIP entries, oversized data, malformed UTF-8, and invalid first-line GLSL version directives. Missing/bad packs keep stock shaders.
+- Defines match VulkanMod's original line-injection semantics.
+- Build uses Java 21, Gradle 9.2.1 and pinned Fabric Loom 1.14.10.
+- ARM64 shaderc test compiles the existing two ZIP packs' vertex and fragment stages to SPIR-V and rejects broken GLSL.
+- ABI fixture tests exercised the saved VulkanMod release and local recovery binaries, including mutated descriptors; 13 bounded ZIP/config scenarios passed.
 
-## Prototype test configuration (do not change your normal profile)
+## Test only in a disposable Minecraft instance
 
-Copy the mod JAR to an isolated test instance's mods directory, alongside its *one* VulkanMod JAR. Avoid running the older PrismaMobile compositor mod in that instance during first smoke testing.
-
-Copy one of the example ZIP files into shaderpacks/ and create config/prismanative.properties with exactly these lines:
+Put the new JAR in mods beside exactly one VulkanMod Android JAR. Put PrismaNative-Natural-v0.3.zip or PrismaNative-WarmTorch-v0.3.zip in shaderpacks. Create config/prismanative.properties:
 
     enabled=true
     pack=PrismaNative-Natural-v0.3.zip
 
-For the alternative profile change the pack value to PrismaNative-WarmTorch-v0.3.zip and restart.
+Restart to switch. Missing config or enabled=false disables the effect. Remove only PrismaNative JAR or disable setting if the test fails. Back up your instance first. Do not also install the earlier PrismaMobile compositor during first tests.
 
-To disable (or recover from shader compile problems):
+## Build / tests
 
-    enabled=false
-
-Or remove only the PrismaNativeEngine JAR. No Minecraft worlds or settings are modified by the loader. The config file is read once per launch, never automatically written.
-
-## Build and tests
-
-The source lives at ~/Pad7Dev/source/PrismaNativeEngine on the tablet.
-Run:
+    ./gradlew build --offline --no-daemon --console=plain
     python3 samples/build_samples.py
     bash tests/test_native_pack_source.sh
-    ./gradlew build --offline --no-daemon
+    python3 tests/test_loader_negative_cases.py
 
-Status: NativePackSource Java test PASS (disabled, enabled ZIP, invalid path).
-Gradle build SUCCESS on Termux with Java 21 and Fabric Loom 1.14.10.
-Not yet validated by launching Minecraft / Vulkan GPU, nor GLSL-to-SPIR-V compilation on Pad 7.
-No performance improvement guaranteed. Compatible shader ABI is specifically the existing VulkanMod-Android 0.6.8 1.21.11 terrain layout.
+Device-only ARM64 shaderc smoke:
+
+    python3 tools/native_shader_smoke.py \
+      --lib ~/Pad7Dev/source/VulkanMod-Android/linux/arm64/org/lwjgl/shaderc/libshaderc.so \
+      --include-root ~/Pad7Dev/source/VulkanMod-Android/src/main/resources/assets/vulkanmod/shaders/include
+
+The library and include source versions should match the actual VulkanMod JAR under test.
+
+## Unverified / not implemented
+
+No real in-game Minecraft test of this 0.3.1 build, no Vulkan graphics-pipeline execution/synchronization test and no measured visual output, FPS or thermals. There is no transactional pipeline activation, full SPIR-V reflection, render graph, Iris-style UI, PC shader translator, Bedrock adapter or dynamic shadow/torch lighting. An invalid user-written GLSL stage could still fail later during VulkanMod compilation. These are planned follow-on milestones; the current native ZIP effects adjust colour using existing Minecraft block-light and skylight data.
+
+See the reviewed M0-M9 architecture and roadmap in the repository docs.
