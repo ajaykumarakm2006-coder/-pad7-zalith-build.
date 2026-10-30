@@ -1,0 +1,1 @@
+VulkanMod-Android terrain source templates, derived from Endiq-jar/VulkanMod-Android. Apache License 2.0. See UPSTREAM-LICENSE.txt. Modified sample packs add only block-light based tinting for this prototype.

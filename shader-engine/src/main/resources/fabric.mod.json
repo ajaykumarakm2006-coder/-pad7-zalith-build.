@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "prismanative",
+  "version": "${version}",
+  "name": "PrismaNative Engine",
+  "description": "Experimental Android-first VulkanMod native ZIP shader stage loader. No extra render passes.",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["org.pad7.prismanative.PrismaNativeMod"]
+  },
+  "mixins": ["prismanative.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.18.4",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "vulkanmod": "*"
+  }
+}
