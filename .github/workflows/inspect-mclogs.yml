@@ -1,0 +1,39 @@
+name: Inspect supplied Minecraft log
+
+on:
+  push:
+    branches: [pad7/mclogs-inspect-20261030]
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Retrieve log from mclo.gs raw API
+        run: |
+          curl -fSL --retry 2 --connect-timeout 12 --max-time 60 \
+            'https://api.mclo.gs/1/raw/edDd6Qz' -o /tmp/minecraft-log.txt
+          wc -lc /tmp/minecraft-log.txt
+      - name: Print limited diagnostic excerpts only (no full log artifact)
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          lines=Path('/tmp/minecraft-log.txt').read_text(errors='replace').splitlines()
+          print('LINES',len(lines))
+          keywords = re.compile(r'(?:ERROR|FATAL|Caused by:|Exception|Error:|crash|failed|Vulkan|surface|renderer|Unable to|Unsupported|SIGSEGV|SIGABRT|missing|mod loading)', re.I)
+          matches=[i for i,s in enumerate(lines) if keywords.search(s)]
+          print('MATCHES',len(matches))
+          idx=set()
+          for i in matches[-110:]:
+              idx.update(range(max(0,i-2),min(len(lines),i+5)))
+          idx.update(range(max(0,len(lines)-100),len(lines)))
+          for i in sorted(idx):
+              s=lines[i]
+              s=re.sub(r'(?i)(?:access[_ -]?token|refresh[_ -]?token|password|authorization)\s*[:=]\s*[^\s,]+', '[REDACTED]',s)
+              s=re.sub(r'\b(?:\d{1,3}\.){3}\d{1,3}\b','[IP]',s)
+              print(f'{i+1:05d}: {s[:650]}')
+          PY
