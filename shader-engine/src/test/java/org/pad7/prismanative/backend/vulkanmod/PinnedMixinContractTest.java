@@ -26,12 +26,22 @@ class PinnedMixinContractTest {
         assertNotNull(artifact, "Gradle must supply the verified raw VulkanMod artifact");
         var certified = VulkanModAbi.inspect(Path.of(artifact));
         assertTrue(certified.supported(), certified.reason());
-        int checks = 0;
         try (ZipFile zip = new ZipFile(artifact)) {
+            verifySites(name -> {
+                try (var input = zip.getInputStream(zip.getEntry(name + ".class"))) {
+                    return input.readAllBytes();
+                } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+            });
+        }
+    }
+
+    static void verifySites(java.util.function.Function<String, byte[]> classes) throws Exception {
+        int checks = 0;
+        {
             for (String simpleName : MIXINS) {
                 String mixinPath = "org/pad7/prismanative/mixin/" + simpleName + ".class";
                 ClassNode mixin;
-                try (InputStream input = getClass().getClassLoader().getResourceAsStream(mixinPath)) {
+                try (InputStream input = PinnedMixinContractTest.class.getClassLoader().getResourceAsStream(mixinPath)) {
                     assertNotNull(input, mixinPath);
                     mixin = node(input.readAllBytes());
                 }
@@ -40,11 +50,8 @@ class PinnedMixinContractTest {
                 @SuppressWarnings("unchecked")
                 List<String> targets = (List<String>) value(annotation, "targets");
                 assertEquals(1, targets.size());
-                String targetPath = targets.getFirst().replace('.', '/') + ".class";
-                ClassNode target;
-                try (InputStream input = zip.getInputStream(zip.getEntry(targetPath))) {
-                    target = node(input.readAllBytes());
-                }
+                String targetPath = targets.getFirst().replace('.', '/');
+                ClassNode target = node(classes.apply(targetPath));
                 for (MethodNode handler : mixin.methods) {
                     for (AnnotationNode injection : annotations(handler.visibleAnnotations, handler.invisibleAnnotations)) {
                         if (!injection.desc.equals("Lorg/spongepowered/asm/mixin/injection/Inject;")

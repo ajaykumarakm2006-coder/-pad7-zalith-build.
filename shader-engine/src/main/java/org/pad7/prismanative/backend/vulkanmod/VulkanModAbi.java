@@ -3,6 +3,7 @@ package org.pad7.prismanative.backend.vulkanmod;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.FieldVisitor;
 import org.objectweb.asm.Opcodes;
 
 import java.io.IOException;
@@ -39,7 +40,9 @@ public final class VulkanModAbi {
             "297b4eb7d5ed3b6cc10befd09f37380272a883e6d15824da89333d126aa20bb4",
                     "Pad7 before-Beryl SurfaceRecovery (experimental)",
             "5514c7c23f98874c48f11162f2f9124bd3386bf555017da6d6a7457ffb1ab9f1",
-                    "Pad7 local SurfaceRecoveryFix (experimental)"
+                    "Pad7 local SurfaceRecoveryFix (experimental)",
+            "429fff6eb65969c4a30bda97f58f8604472afea904f96c6ff457f8a115edf171",
+                    "Pad7 source-built recovery retry8 (experimental)"
     );
 
     private static final int MAX_CLASS_BYTES = 4 * 1024 * 1024;
@@ -71,7 +74,7 @@ public final class VulkanModAbi {
                         "Unrecognized VulkanMod binary; shader hooks disabled. Exact approved JAR required.");
             }
             try (ZipFile zip = new ZipFile(artifact.toFile())) {
-                String failure = verifySignatures(name -> {
+                Function<String, byte[]> classes = name -> {
                     try {
                         var entry = zip.getEntry(name + ".class");
                         if (entry == null || entry.getSize() > MAX_CLASS_BYTES) return null;
@@ -82,7 +85,9 @@ public final class VulkanModAbi {
                     } catch (IOException error) {
                         return null;
                     }
-                });
+                };
+                String failure = verifySignatures(classes);
+                if (failure == null) failure = verifyAllocationFields(classes);
                 return failure == null
                         ? new Result(true, hash,
                                 trustedName + "; expected Java ABI confirmed (GPU behavior requires live testing)")
@@ -121,6 +126,39 @@ public final class VulkanModAbi {
     }
 
     public static Map<String, Map<String, Integer>> requiredSignatures() { return REQUIRED; }
+
+    /** Reflection-based unwind must agree on field types as well as entry points. */
+    public static String verifyAllocationFields(Function<String, byte[]> classes) {
+        Map<String, Map<String, Integer>> fields = Map.of(
+                "net/vulkanmod/vulkan/shader/Pipeline", Map.of(
+                        "PIPELINES:Ljava/util/List;", Opcodes.ACC_STATIC,
+                        "descriptorSetLayout:J", 0, "pipelineLayout:J", 0),
+                "net/vulkanmod/vulkan/shader/GraphicsPipeline", Map.of(
+                        "graphicsPipelines:Lit/unimi/dsi/fastutil/objects/Object2LongMap;", 0,
+                        "vertShaderModule:J", 0, "fragShaderModule:J", 0),
+                "net/vulkanmod/vulkan/shader/DescriptorSets", Map.of(
+                        "descriptorPool:J", 0, "dynamicOffsets:Ljava/nio/IntBuffer;", 0));
+        for (var owner : fields.entrySet()) {
+            byte[] bytes = classes.apply(owner.getKey());
+            if (bytes == null) return "Missing allocation ABI class: " + owner.getKey();
+            Map<String, Integer> observed = new LinkedHashMap<>();
+            try {
+                new ClassReader(bytes).accept(new ClassVisitor(Opcodes.ASM9) {
+                    @Override public FieldVisitor visitField(int access, String name, String descriptor,
+                                                              String signature, Object value) {
+                        observed.put(name + ":" + descriptor, access & Opcodes.ACC_STATIC);
+                        return null;
+                    }
+                }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+            } catch (RuntimeException malformed) { return "Unreadable allocation ABI class: " + owner.getKey(); }
+            for (var field : owner.getValue().entrySet()) {
+                if (!field.getValue().equals(observed.get(field.getKey()))) {
+                    return "VulkanMod allocation field mismatch: " + owner.getKey() + "." + field.getKey();
+                }
+            }
+        }
+        return null;
+    }
 
     private static Map<String, Map<String, Integer>> requiredMethods() {
         int pub = Opcodes.ACC_PUBLIC, stat = Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC;

@@ -51,7 +51,7 @@ class VulkanModAbiTest {
     }
 
     @Test void listsOnlyExactReviewedSurfaceRecoveryVariants() {
-        assertEquals(4, VulkanModAbi.TRUSTED_JARS.size());
+        assertEquals(5, VulkanModAbi.TRUSTED_JARS.size());
         assertEquals("Official Endiq VulkanMod Android Vul 0.6.8",
                 VulkanModAbi.TRUSTED_JARS.get(VulkanModAbi.RELEASE_SHA256));
         assertTrue(VulkanModAbi.TRUSTED_JARS.containsKey(
@@ -60,7 +60,7 @@ class VulkanModAbiTest {
                 "297b4eb7d5ed3b6cc10befd09f37380272a883e6d15824da89333d126aa20bb4"));
         assertTrue(VulkanModAbi.TRUSTED_JARS.containsKey(
                 "5514c7c23f98874c48f11162f2f9124bd3386bf555017da6d6a7457ffb1ab9f1"));
-        assertFalse(VulkanModAbi.TRUSTED_JARS.containsKey(
+        assertTrue(VulkanModAbi.TRUSTED_JARS.containsKey(
                 "429fff6eb65969c4a30bda97f58f8604472afea904f96c6ff457f8a115edf171"));
     }
 
