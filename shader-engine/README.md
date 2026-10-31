@@ -1,17 +1,4 @@
-## Pad7 SurfaceRecovery compatibility variant (separate test build)
-
-This branch retains PrismaNative v0.4's native terrain engine unchanged except for the renderer binary-certification allowlist. It adds **exact hash + Java bytecode signature** acceptance for three independently inspected Pad7 SurfaceRecovery VulkanMod JARs:
-
-- Pad7_VulkanMod_PrismaLite_SurfaceRecovery_Fixed2.jar — SHA256 `9762ef533da4f795084b29d178ad6ba5d45c3866848787621b43b73766d62738`
-- active-vulkanmod-before-beryl-compat.jar — SHA256 `297b4eb7d5ed3b6cc10befd09f37380272a883e6d15824da89333d126aa20bb4`
-- locally saved SurfaceRecoveryFix.jar — SHA256 `5514c7c23f98874c48f11162f2f9124bd3386bf555017da6d6a7457ffb1ab9f1`
-
-The official pinned Vul release remains accepted. Unrecognized JARs, including the much more extensively modified retry8 build, remain rejected. Compared with the official JAR, these reviewed SurfaceRecovery builds change swapchain/surface-related code and the early-Z shader path, but preserve every required PrismaNative method signature. This is **not** an in-game Vulkan/GPU certification.
-
-Only install **one** VulkanMod and **one** PrismaNative JAR in a separate Minecraft 1.21.11 Fabric test instance. Validate Identity before Daylight. Do not install this alongside the original v0.4 PrismaNative or overwrite any working launcher profile.
-
----
-# PrismaNative Engine 0.4.0-alpha
+# PrismaNative Engine 0.4.1-alpha
 
 Experimental native **terrain** shader engine for Minecraft Java 1.21.11,
 Fabric Loader 0.18.4+, Java 21 and VulkanMod Android. This implements M0/M1's
@@ -46,21 +33,30 @@ No 60 FPS, thermal or image-correctness claim has been made.
 ## Test installation
 
 Use an isolated Minecraft test profile. Replace its old PrismaNative JAR with
-`PrismaNativeEngine-0.4.0-alpha.jar`; keep exactly one VulkanMod renderer.
-This adapter accepts only the
-[VulkanMod Android `Vul` 0.6.8 + 1.21.11 release](https://github.com/Endiq-jar/VulkanMod-Android/releases/tag/Vul)
-whose SHA-256 is:
+`PrismaNativeEngine-0.4.1-alpha.jar`; keep exactly one VulkanMod renderer.
+The adapter accepts five exact, statically audited VulkanMod Android builds:
 
-```text
-36d926a3ad8653504662dbde3f1599d2e52e5a83227c9e7b6110c39e06b73977
-```
+| Renderer | SHA-256 prefix (full hashes in the compatibility report) |
+| --- | --- |
+| Official Endiq `Vul` 0.6.8 / 1.21.11 | `36d926a3ad86` |
+| Pad7 SurfaceRecovery Fixed2 | `9762ef533da4` |
+| Before-Beryl SurfaceRecovery | `297b4eb7d5ed` |
+| Saved SurfaceRecoveryFix | `5514c7c23f98` |
+| Source-built Pad7 recovery retry8 | `429fff6eb659` |
 
-Other renderer JARs, including the separately saved local surface-recovery
-build, disable PrismaNative's backend hooks and report the mismatch. A shared
-version label is insufficient. Keep a working recovery renderer in its existing
-profile; use a separate test profile for this build. PrismaNative cannot fix
-upstream renderer startup failures. The live Zalith profile/native set was not
-modified or certified by this task.
+[Renderer compatibility evidence](../docs/validation/RENDERER_COMPATIBILITY.md)
+records the exact binaries and tests. Different files sharing a retry/version name
+remain unsupported: for example, the separately staged retry8 file has a different
+hash. Unknown JARs disable PrismaNative hooks. No renderer, launcher profile or
+world is overwritten by PrismaNative.
+
+SurfaceRecovery variants can include their own terrain lighting. Disable returns
+the installed renderer's original pipeline with those effects intact. Identity-v0.4
+is an **upstream-source** baseline and may look different from a modified renderer's
+stock shaders. Native packs replace that terrain program; their effects do not stack
+on top of the renderer's built-in terrain GLSL.
+
+The current selected Zalith profile and live Minecraft GPU behavior remain unverified.
 
 Copy any of these ZIPs into `shaderpacks/` without extracting:
 
@@ -115,7 +111,7 @@ desktop native libraries. To test Android shaderc's C ABI separately, run
 `tools/android_shaderc_smoke.py --help` against an existing Android library and
 the expanded sources emitted by host smoke tests.
 
-Output: `build/libs/PrismaNativeEngine-0.4.0-alpha.jar`, four ZIPs in `dist/`,
+Output: `build/libs/PrismaNativeEngine-0.4.1-alpha.jar`, four ZIPs in `dist/`,
 JUnit reports in `build/reports/tests/test/`, expanded GLSL/SPIR-V in
 `build/native-smoke/`. GitHub Actions runs the Linux build/tests and uploads
 artifacts. The prerelease also provides JAR, pack and evidence assets.

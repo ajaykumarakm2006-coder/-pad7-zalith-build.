@@ -1,7 +1,7 @@
 name: Build PrismaNative native engine
 on:
   push:
-    branches: [pad7/prismanative-m01-native-engine]
+    branches: [pad7/prismanative-m01-native-engine, pad7/prismanative-renderer-compat]
     tags: ['prismanative-v*']
   workflow_dispatch:
 
@@ -40,9 +40,9 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: PrismaNativeEngine-0.4.0-alpha
+          name: PrismaNativeEngine-tested
           path: |
-            shader-engine/build/libs/PrismaNativeEngine-0.4.0-alpha.jar
+            shader-engine/build/libs/PrismaNativeEngine-*.jar
             shader-engine/dist/*.zip
             shader-engine/README.md
             shader-engine/THIRD_PARTY_NOTICES.md
@@ -63,7 +63,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: PrismaNativeEngine-0.4.0-alpha
+          name: PrismaNativeEngine-tested
           path: shader-engine
       - name: Package tested JAR, packs and evidence
         run: python3 shader-engine/tools/package_release.py --commit "$GITHUB_SHA" --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
@@ -73,5 +73,5 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" shader-engine/build/release/* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "PrismaNative 0.4.0-alpha — Native terrain engine" \
+            --title "PrismaNative $GITHUB_REF_NAME — Native terrain engine" \
             --notes-file shader-engine/RELEASE_NOTES.md --prerelease --latest=false

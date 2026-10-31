@@ -1,5 +1,8 @@
 # PrismaNative v0.4 Pad7 SurfaceRecovery compatibility audit
 
+Historical evidence for surfacecompat1. Current 0.4.1 support and retry8 validation
+are documented in [RENDERER_COMPATIBILITY.md](RENDERER_COMPATIBILITY.md).
+
 Status: Compiled and static-ABI-tested on the user's non-root Xiaomi Pad 7, 2026-10-31. No in-game Vulkan GPU validation was performed.
 
 Exactly three checked SurfaceRecovery variants are approved as experimental. The baseline official renderer SHA256 is 36d926a3ad8653504662dbde3f1599d2e52e5a83227c9e7b6110c39e06b73977.
