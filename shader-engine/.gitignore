@@ -3,3 +3,5 @@ build/
 dist/
 .idea/
 *.class
+libs/
+__pycache__/

@@ -1,7 +1,8 @@
-name: Build PrismaNative Engine v0.3
+name: Build PrismaNative native engine
 on:
   push:
-    branches: [pad7/prismanative-v03]
+    branches: [pad7/prismanative-m01-native-engine]
+    tags: ['prismanative-v*']
   workflow_dispatch:
 
 permissions:
@@ -20,19 +21,33 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.2.1'
-      - name: Generate shader ZIP packs
-        run: python3 shader-engine/samples/build_samples.py
+      - name: Verify pinned VulkanMod dependency
+        run: python3 shader-engine/tools/fetch_backend.py
+      - name: Verify deterministic sample packs
+        run: python3 -m unittest discover -s shader-engine/samples -p 'test_*.py' -v
       - name: Run loader unit tests
-        run: bash shader-engine/tests/test_native_pack_source.sh
-      - name: Compile Fabric mod
-        run: gradle -p shader-engine build --no-daemon --console=plain
+        run: |
+          python3 shader-engine/samples/build_samples.py
+          bash shader-engine/tests/test_native_pack_source.sh
+      - name: Compile Fabric mod and run native shaderc and ABI tests
+        run: ./gradlew build --no-daemon --console=plain
+        working-directory: shader-engine
+      - name: Validate emitted SPIR-V independently
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y spirv-tools
+          python3 shader-engine/tools/validate_spirv.py --root shader-engine/build/native-smoke --report shader-engine/build/spirv-validation.json
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: PrismaNativeEngine-v0.3-alpha
+          name: PrismaNativeEngine-0.4.0-alpha
           path: |
-            shader-engine/build/libs/PrismaNativeEngine-0.3.0-alpha.jar
+            shader-engine/build/libs/PrismaNativeEngine-0.4.0-alpha.jar
             shader-engine/dist/*.zip
             shader-engine/README.md
+            shader-engine/THIRD_PARTY_NOTICES.md
+            shader-engine/build/reports/tests/test/**
+            shader-engine/build/native-smoke/**
+            shader-engine/build/spirv-validation.json
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30

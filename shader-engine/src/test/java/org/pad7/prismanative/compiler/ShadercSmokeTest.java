@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.pad7.prismanative.pack.NativePack;
 import org.pad7.prismanative.pack.NativePackLoader;
+import org.pad7.prismanative.engine.CompiledProgramCache;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -19,6 +21,39 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Real libshaderc tests. No Vulkan device or rendering result is implied. */
 class ShadercSmokeTest {
     @TempDir Path directory;
+
+    @Test
+    void cacheReusesValidPairAndRecompilesCorruptOrChangedSource() throws IOException {
+        Map<String, String> backend = backendIncludes();
+        String vertex = IncludeResolver.expand("shaders/basic/terrain/terrain.vsh",
+                Files.readString(Path.of("samples/templates/terrain.vsh")), Map.of(), backend::get);
+        String fragment = IncludeResolver.expand("shaders/basic/terrain/terrain.fsh",
+                Files.readString(Path.of("samples/templates/terrain.fsh")), Map.of(), backend::get);
+        AtomicInteger calls = new AtomicInteger();
+        ShaderCompiler compiler = (name, source, stage) -> {
+            calls.incrementAndGet();
+            return new ShadercCompiler().compile(name, source, stage);
+        };
+        var cache = new CompiledProgramCache(directory);
+        var cold = cache.compile(vertex, fragment, compiler);
+        var warm = cache.compile(vertex, fragment, compiler);
+        assertFalse(cold.cached());
+        assertTrue(warm.cached());
+        assertEquals(2, calls.get());
+        assertArrayEquals(cold.vertex(), warm.vertex());
+        assertArrayEquals(cold.fragment(), warm.fragment());
+        try (var modules = Files.list(directory.resolve("config/prismanative/cache/spirv"))) {
+            Path module = modules.filter(p -> p.toString().endsWith(".frag.spv")).findFirst().orElseThrow();
+            Files.write(module, new byte[32]);
+        }
+        var rebuilt = cache.compile(vertex, fragment, compiler);
+        assertFalse(rebuilt.cached());
+        assertEquals(4, calls.get());
+        assertArrayEquals(cold.fragment(), rebuilt.fragment());
+        assertFalse(cache.compile(vertex + "\n// changed source\n", fragment, compiler).cached());
+        assertEquals(6, calls.get());
+        assertEquals(0, ShadercCompiler.liveNativeHandles());
+    }
 
     @Test
     void compilesMinimalStagesAndReleasesSuccessAndFailureResults() {

@@ -8,7 +8,7 @@
   "entrypoints": {
     "client": ["org.pad7.prismanative.PrismaNativeMod"]
   },
-  "mixins": ["prismanative.mixins.json"],
+  "mixins": ["prismanative.mixins.json", "prismanative.ui.mixins.json"],
   "depends": {
     "fabricloader": ">=0.18.4",
     "minecraft": "1.21.11",

@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "kind": "Android shaderc C ABI smoke test",
+  "librarySha256": "90eb35e93bd2a53d6077dddff32863f8410837902f30eae99f6a9d1653d24849",
+  "target": "Vulkan 1.2 / SPIR-V 1.5",
+  "stages": [
+    {
+      "source": "PrismaNative-Daylight-v0.4/terrain.frag.expanded.glsl",
+      "status": "pass",
+      "spirvBytes": 15488,
+      "sha256": "c6f079a28f908ae8635a021e5850a35a51ea77edccfc304dc348892256382fcc",
+      "compileMilliseconds": 103.428281
+    },
+    {
+      "source": "PrismaNative-Daylight-v0.4/terrain.vert.expanded.glsl",
+      "status": "pass",
+      "spirvBytes": 6312,
+      "sha256": "156ee9b19880396e15883412d908596e32920ab23667fdbcf1606595dc650c9d",
+      "compileMilliseconds": 57.353281
+    },
+    {
+      "source": "PrismaNative-Identity-v0.4/terrain.frag.expanded.glsl",
+      "status": "pass",
+      "spirvBytes": 12144,
+      "sha256": "1c67060185936b8a845add22fa46272b364e1fd3fb65258dd7c12d1a08a62f2d",
+      "compileMilliseconds": 55.956458
+    },
+    {
+      "source": "PrismaNative-Identity-v0.4/terrain.vert.expanded.glsl",
+      "status": "pass",
+      "spirvBytes": 5792,
+      "sha256": "73a8bcf051df16298dd36ca81186620587a9969a2bd969a95c0cbefb52551e36",
+      "compileMilliseconds": 57.672292
+    },
+    {
+      "source": "PrismaNative-Natural-v0.3/terrain.frag.expanded.glsl",
+      "status": "pass",
+      "spirvBytes": 12668,
+      "sha256": "9dbd647f2fbab1e593eaa17fda013c9ecd40b4e8222a4bfd3416a54bd032b55e",
+      "compileMilliseconds": 57.100052
+    },
+    {
+      "source": "PrismaNative-Natural-v0.3/terrain.vert.expanded.glsl",
+      "status": "pass",
+      "spirvBytes": 6400,
+      "sha256": "4fb12d034be702a3b99ae94b8954d801033a31928eef654bdf4cba5f08f5691d",
+      "compileMilliseconds": 57.564583
+    },
+    {
+      "source": "PrismaNative-WarmTorch-v0.3/terrain.frag.expanded.glsl",
+      "status": "pass",
+      "spirvBytes": 12684,
+      "sha256": "bb65f05a4610453b68b13fb863c7c8192fca449e26c3396b15544edd54395ff1",
+      "compileMilliseconds": 56.024792
+    },
+    {
+      "source": "PrismaNative-WarmTorch-v0.3/terrain.vert.expanded.glsl",
+      "status": "pass",
+      "spirvBytes": 6400,
+      "sha256": "4fb12d034be702a3b99ae94b8954d801033a31928eef654bdf4cba5f08f5691d",
+      "compileMilliseconds": 57.228906
+    }
+  ],
+  "intentionalErrorsRejected": 12,
+  "lwjglJniTested": false,
+  "vulkanPipelineTested": false,
+  "minecraftRenderingTested": false
+}

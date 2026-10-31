@@ -21,26 +21,29 @@ public final class EngineSession<T> {
         pending = candidate;
     }
 
-    public T select(T stock, Consumer<T> preflight, Consumer<RuntimeException> error) {
+    public T select(T stock, Consumer<T> preflight, Consumer<Throwable> error) {
         if (pending != null) {
             T candidate = pending;
             pending = null;
             try {
                 preflight.accept(candidate);
+            } catch (RuntimeException | LinkageError failure) {
+                discard.accept(candidate); // No draw has ever referenced this candidate.
+                error.accept(failure);
+                candidate = null;
+            }
+            if (candidate != null) {
                 T previous = active;
                 active = candidate;
                 if (previous != null) retire.accept(previous);
                 return active;
-            } catch (RuntimeException failure) {
-                discard.accept(candidate); // No draw has ever referenced this candidate.
-                error.accept(failure);
             }
         }
         if (active != null) {
             try {
                 preflight.accept(active); // A new fixed-function state can fail lazily.
                 return active;
-            } catch (RuntimeException failure) {
+            } catch (RuntimeException | LinkageError failure) {
                 T rejected = active;
                 active = null;
                 retire.accept(rejected);

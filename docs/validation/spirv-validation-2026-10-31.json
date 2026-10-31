@@ -1,0 +1,82 @@
+[
+  {
+    "module": "android-smoke/PrismaNative-Daylight-v0.4/terrain.frag.expanded.glsl.spv",
+    "passed": true,
+    "diagnostic": ""
+  },
+  {
+    "module": "android-smoke/PrismaNative-Daylight-v0.4/terrain.vert.expanded.glsl.spv",
+    "passed": true,
+    "diagnostic": ""
+  },
+  {
+    "module": "android-smoke/PrismaNative-Identity-v0.4/terrain.frag.expanded.glsl.spv",
+    "passed": true,
+    "diagnostic": ""
+  },
+  {
+    "module": "android-smoke/PrismaNative-Identity-v0.4/terrain.vert.expanded.glsl.spv",
+    "passed": true,
+    "diagnostic": ""
+  },
+  {
+    "module": "android-smoke/PrismaNative-Natural-v0.3/terrain.frag.expanded.glsl.spv",
+    "passed": true,
+    "diagnostic": ""
+  },
+  {
+    "module": "android-smoke/PrismaNative-Natural-v0.3/terrain.vert.expanded.glsl.spv",
+    "passed": true,
+    "diagnostic": ""
+  },
+  {
+    "module": "android-smoke/PrismaNative-WarmTorch-v0.3/terrain.frag.expanded.glsl.spv",
+    "passed": true,
+    "diagnostic": ""
+  },
+  {
+    "module": "android-smoke/PrismaNative-WarmTorch-v0.3/terrain.vert.expanded.glsl.spv",
+    "passed": true,
+    "diagnostic": ""
+  },
+  {
+    "module": "native-smoke/PrismaNative-Daylight-v0.4/terrain.frag.spv",
+    "passed": true,
+    "diagnostic": ""
+  },
+  {
+    "module": "native-smoke/PrismaNative-Daylight-v0.4/terrain.vert.spv",
+    "passed": true,
+    "diagnostic": ""
+  },
+  {
+    "module": "native-smoke/PrismaNative-Identity-v0.4/terrain.frag.spv",
+    "passed": true,
+    "diagnostic": ""
+  },
+  {
+    "module": "native-smoke/PrismaNative-Identity-v0.4/terrain.vert.spv",
+    "passed": true,
+    "diagnostic": ""
+  },
+  {
+    "module": "native-smoke/PrismaNative-Natural-v0.3/terrain.frag.spv",
+    "passed": true,
+    "diagnostic": ""
+  },
+  {
+    "module": "native-smoke/PrismaNative-Natural-v0.3/terrain.vert.spv",
+    "passed": true,
+    "diagnostic": ""
+  },
+  {
+    "module": "native-smoke/PrismaNative-WarmTorch-v0.3/terrain.frag.spv",
+    "passed": true,
+    "diagnostic": ""
+  },
+  {
+    "module": "native-smoke/PrismaNative-WarmTorch-v0.3/terrain.vert.spv",
+    "passed": true,
+    "diagnostic": ""
+  }
+]

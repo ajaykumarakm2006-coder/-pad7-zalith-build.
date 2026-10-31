@@ -14,7 +14,7 @@ class EngineSessionTest {
         session.stage("good");
         assertEquals("good", session.select("stock", p -> {}, e -> fail(e)));
         session.stage("invalid");
-        List<RuntimeException> errors = new ArrayList<>();
+        List<Throwable> errors = new ArrayList<>();
         assertEquals("good", session.select("stock", p -> {
             if (p.equals("invalid")) throw new IllegalArgumentException("bad pipeline state");
         }, errors::add));
@@ -56,5 +56,30 @@ class EngineSessionTest {
         assertEquals(List.of("one"), discarded);
         session.disable();
         assertEquals(List.of("one", "two"), discarded);
+    }
+
+    @Test void nativeLinkageFailureFallsBackBeforeCandidateIsPublished() {
+        List<String> discarded = new ArrayList<>();
+        EngineSession<String> session = new EngineSession<>(p -> fail("Never submitted"), discarded::add);
+        session.stage("candidate");
+        List<Throwable> errors = new ArrayList<>();
+        assertEquals("stock", session.select("stock", p -> {
+            throw new UnsatisfiedLinkError("missing native symbol");
+        }, errors::add));
+        assertNull(session.active());
+        assertEquals(List.of("candidate"), discarded);
+        assertInstanceOf(UnsatisfiedLinkError.class, errors.getFirst());
+    }
+
+    @Test void retirementFailureCannotDiscardTheNewlyCommittedGeneration() {
+        List<String> discarded = new ArrayList<>();
+        EngineSession<String> session = new EngineSession<>(p -> {
+            throw new IllegalStateException("retirement queue failed");
+        }, discarded::add);
+        session.stage("old"); session.select("stock", p -> {}, e -> fail(e));
+        session.stage("new");
+        assertThrows(IllegalStateException.class, () -> session.select("stock", p -> {}, e -> fail(e)));
+        assertEquals("new", session.active());
+        assertTrue(discarded.isEmpty());
     }
 }

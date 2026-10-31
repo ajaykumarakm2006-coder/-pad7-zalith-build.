@@ -1,43 +1,109 @@
-# PrismaNative Engine v0.3-alpha (MC Java 1.21.11 / Fabric / VulkanMod Android)
+# PrismaNative Engine 0.4.0-alpha
 
-This is an isolated **standalone shader loader Fabric mod** for VulkanMod's existing Vulkan pipeline, not the complete shader engine. Intended to be tested on non-root Xiaomi Pad 7 / ZalithLauncher2.
+Experimental native **terrain** shader engine for Minecraft Java 1.21.11,
+Fabric Loader 0.18.4+, Java 21 and VulkanMod Android. This implements M0/M1's
+build, ABI gate and transactional terrain program path. Android GPU acceptance
+is still pending; see [validation evidence](../docs/validation/M0-M1.md).
 
 ## Implemented
 
-- Optional ZIP native shader-pack loading from the current Minecraft profile's shaderpacks directory.
-- Pack selection by config/prismanative.properties, requires Minecraft restart.
-- Stage scope: shaders/basic/terrain/terrain.vsh and shaders/basic/terrain/terrain.fsh only.
-- No new render pass, render target, sampler, extra pipeline, graphics backend, gameplay/input/HUD/UI changes.
-- Invalid or missing ZIP/disabled config returns original VulkanMod GLSL. Arbitrary user-authored GLSL syntax errors can still fail Vulkan shader compilation.
-- Two example native packs use existing Minecraft packed block-/sky-light data to tint lit surfaces without globally brightening unlit regions.
-- The sample shaders do not create dynamic torch illumination, cast shadows, volumetric fog, SSR, AO, or real water effects.
+- Bounded native ZIP loading, strict paths/UTF-8, both stages, local includes and
+  allowlisted VulkanMod light/fog includes. Existing format=1 v0.3 packs retained.
+- In-game selection from **Options → PrismaNative...**; Apply/Reload, Disable,
+  refresh catalog and status/error text. Copy ZIPs into the instance's
+  `shaderpacks/` folder; there is no Android file picker yet.
+- Separate shaderc compiler with owned native handles, Vulkan 1.2 / SPIR-V 1.5
+  output, stage-pair/descriptor/UBO/push-constant validation and a bounded SPIR-V
+  cache. Runtime uses the existing launcher/VulkanMod LWJGL natives.
+- Stock VulkanMod pipelines are created untouched. A candidate becomes active
+  only after its first lazy graphics-state variant is created successfully.
+  Recoverable loading/compilation failures retain the previous/stock program;
+  failure of a later active variant returns stock before that draw.
+- Frame-slot retirement, partial-construction unwind, interrupted-activation
+  journal and diagnostic JSON. GPU lifetime behavior still needs device tests.
+- Original Daylight sample adds directional terrain lighting and atmospheric
+  tint without an extra pass. Its artistic sun direction is fixed; it is not a
+  world-time sun, shadow, water-reflection or full Prizma Visuals implementation.
 
-## Prototype test configuration (do not change your normal profile)
+No render graph, entity/sky shader replacement, PC GLSL translation, Bedrock
+conversion, cast shadows, PBR or adaptive resolution is implemented. Compilation
+and reload currently run synchronously on the renderer thread and can hitch.
+No 60 FPS, thermal or image-correctness claim has been made.
 
-Copy the mod JAR to an isolated test instance's mods directory, alongside its *one* VulkanMod JAR. Avoid running the older PrismaMobile compositor mod in that instance during first smoke testing.
+## Test installation
 
-Copy one of the example ZIP files into shaderpacks/ and create config/prismanative.properties with exactly these lines:
+Use an isolated Minecraft test profile. Replace its old PrismaNative JAR with
+`PrismaNativeEngine-0.4.0-alpha.jar`; keep exactly one VulkanMod renderer.
+This adapter accepts only the
+[VulkanMod Android `Vul` 0.6.8 + 1.21.11 release](https://github.com/Endiq-jar/VulkanMod-Android/releases/tag/Vul)
+whose SHA-256 is:
 
-    enabled=true
-    pack=PrismaNative-Natural-v0.3.zip
+```text
+36d926a3ad8653504662dbde3f1599d2e52e5a83227c9e7b6110c39e06b73977
+```
 
-For the alternative profile change the pack value to PrismaNative-WarmTorch-v0.3.zip and restart.
+Other renderer JARs, including the separately saved local surface-recovery
+build, disable PrismaNative's backend hooks and report the mismatch. A shared
+version label is insufficient. Keep a working recovery renderer in its existing
+profile; use a separate test profile for this build. PrismaNative cannot fix
+upstream renderer startup failures. The live Zalith profile/native set was not
+modified or certified by this task.
 
-To disable (or recover from shader compile problems):
+Copy any of these ZIPs into `shaderpacks/` without extracting:
 
-    enabled=false
+| Pack | Purpose |
+| --- | --- |
+| PrismaNative-Identity-v0.4.zip | Stock-source baseline for visual A/B testing |
+| PrismaNative-Daylight-v0.4.zip | Original directional light / warm torch / distance tint experiment |
+| PrismaNative-Natural-v0.3.zip | Preserved v0.3 natural light tint |
+| PrismaNative-WarmTorch-v0.3.zip | Preserved v0.3 warmer block-light tint |
 
-Or remove only the PrismaNativeEngine JAR. No Minecraft worlds or settings are modified by the loader. The config file is read once per launch, never automatically written.
+Open Options → PrismaNative..., choose a ZIP by clicking the pack button, then
+Apply/Reload. Activation finishes when terrain is next drawn; a menu-only session
+can remain at "awaiting terrain pipeline preflight". Successful activation saves
+the selection. Disable retires the custom pipeline and restores stock selection.
+
+Manual selection remains supported in `config/prismanative.properties`:
+
+```properties
+enabled=true
+pack=PrismaNative-Identity-v0.4.zip
+```
+
+For recovery set `enabled=false` before restarting, or remove only PrismaNative.
+Missing/bad configuration defaults to disabled. If the process exits during
+activation or its first 120 submitted terrain frames, the next launch keeps
+stock rendering. Explicitly select a pack again to retry. This probation is a
+crash guard, not rendering validation. A native driver crash can require restart.
+
+Diagnostics: `config/prismanative/environment-report.json`; recovery marker:
+`config/prismanative/activation.pending`; SPIR-V cache:
+`config/prismanative/cache/spirv/` (64 MiB budget). Only PrismaNative-owned config
+and cache files are written. No gameplay, movement, controls, HUD or worlds are
+changed. The sole menu addition is the Options entry.
 
 ## Build and tests
 
-The source lives at ~/Pad7Dev/source/PrismaNativeEngine on the tablet.
-Run:
-    python3 samples/build_samples.py
-    bash tests/test_native_pack_source.sh
-    ./gradlew build --offline --no-daemon
+On Linux x86-64 with a full Java 21 JDK and Python 3:
 
-Status: NativePackSource Java test PASS (disabled, enabled ZIP, invalid path).
-Gradle build SUCCESS on Termux with Java 21 and Fabric Loom 1.14.10.
-Not yet validated by launching Minecraft / Vulkan GPU, nor GLSL-to-SPIR-V compilation on Pad 7.
-No performance improvement guaranteed. Compatible shader ABI is specifically the existing VulkanMod-Android 0.6.8 1.21.11 terrain layout.
+```sh
+python3 tools/fetch_backend.py
+./gradlew build --no-daemon --console=plain
+python3 -m unittest discover -s samples -p 'test_*.py' -v
+bash tests/test_native_pack_source.sh
+python3 tools/validate_spirv.py --root build/native-smoke
+```
+
+The last command requires `spirv-val` from SPIR-V Tools. The wrapper pins
+Gradle 9.2.1, Loom 1.14.10 and the renderer digest. Dependency locks/checksums
+are committed. Host JUnit tests deliberately require real Linux shaderc natives;
+they are not silently skipped on unavailable platforms. The mod JAR bundles no
+desktop native libraries. To test Android shaderc's C ABI separately, run
+`tools/android_shaderc_smoke.py --help` against an existing Android library and
+the expanded sources emitted by host smoke tests.
+
+Output: `build/libs/PrismaNativeEngine-0.4.0-alpha.jar`, four ZIPs in `dist/`,
+JUnit reports in `build/reports/tests/test/`, expanded GLSL/SPIR-V in
+`build/native-smoke/`. GitHub Actions runs the Linux build/tests and uploads
+artifacts. The prerelease also provides JAR, pack and evidence assets.
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for provenance.

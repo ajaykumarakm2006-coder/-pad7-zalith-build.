@@ -1,5 +1,5 @@
 plugins {
-    id 'fabric-loom' version '1.14-SNAPSHOT'
+    id 'fabric-loom' version '1.14.10'
     id 'maven-publish'
 }
 
@@ -10,11 +10,57 @@ base {
     archivesName = project.archives_base_name
 }
 
+repositories { mavenCentral() }
+dependencyLocking { lockAllConfigurations() }
+
+def backendJar = file('libs/vulkanmod-pinned.jar')
+if (!backendJar.isFile()) {
+    throw new GradleException('Run python3 tools/fetch_backend.py before Gradle (pinned VulkanMod compile dependency).')
+}
+def backendHash = java.security.MessageDigest.getInstance('SHA-256').digest(backendJar.bytes).encodeHex().toString()
+if (backendHash != '36d926a3ad8653504662dbde3f1599d2e52e5a83227c9e7b6110c39e06b73977') {
+    throw new GradleException('VulkanMod dependency hash mismatch; refusing unknown renderer ABI.')
+}
+
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     mappings loom.officialMojangMappings()
     modImplementation "net.fabricmc:fabric-loader:${project.fabric_loader_version}"
+    modCompileOnly files(backendJar)
+    // Runtime bindings are supplied by VulkanMod/Zalith; never bundle desktop natives.
+    compileOnly 'org.lwjgl:lwjgl:3.3.3'
+    compileOnly 'org.lwjgl:lwjgl-shaderc:3.3.3'
+    compileOnly 'org.lwjgl:lwjgl-vulkan:3.3.3'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+    testImplementation 'org.lwjgl:lwjgl:3.3.3'
+    testImplementation 'org.lwjgl:lwjgl-shaderc:3.3.3'
+    testImplementation 'org.lwjgl:lwjgl-vulkan:3.3.3'
+    testRuntimeOnly files(backendJar)
+    testRuntimeOnly 'org.lwjgl:lwjgl:3.3.3:natives-linux'
+    testRuntimeOnly 'org.lwjgl:lwjgl-shaderc:3.3.3:natives-linux'
 }
+
+tasks.register('samplePacks', Exec) {
+    commandLine 'python3', 'samples/build_samples.py'
+    inputs.dir('samples/templates')
+    inputs.file('samples/build_samples.py')
+    outputs.dir('dist')
+}
+
+tasks.named('test', Test) {
+    dependsOn tasks.named('samplePacks')
+    useJUnitPlatform()
+    systemProperty 'prismanative.vulkanmodJar', backendJar.absolutePath
+    testLogging { events 'failed', 'skipped'; exceptionFormat 'full' }
+}
+
+tasks.withType(AbstractArchiveTask).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+tasks.named('jar', Jar) { from('THIRD_PARTY_NOTICES.md') }
 
 tasks.withType(JavaCompile).configureEach {
     options.release = 21
