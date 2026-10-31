@@ -3,7 +3,7 @@
   "id": "prismanative",
   "version": "${version}",
   "name": "PrismaNative Engine",
-  "description": "Experimental Android-first VulkanMod native ZIP shader stage loader. No extra render passes.",
+  "description": "Experimental native Vulkan terrain shader engine: validated ZIP packs, selection, reload and stock fallback. No PC or Bedrock pack compatibility yet.",
   "environment": "client",
   "entrypoints": {
     "client": ["org.pad7.prismanative.PrismaNativeMod"]

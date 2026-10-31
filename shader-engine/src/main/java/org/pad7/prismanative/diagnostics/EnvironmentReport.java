@@ -1,0 +1,45 @@
+package org.pad7.prismanative.diagnostics;
+
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import org.pad7.prismanative.backend.vulkanmod.VulkanModMixinPlugin;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+
+/** Safe metadata only; creating a report must not initialize the Vulkan device. */
+public final class EnvironmentReport {
+    private EnvironmentReport() {}
+
+    public static void write(Path gameDir, String state, String selectedPack, int pipelines) {
+        JsonObject report = new JsonObject();
+        report.addProperty("schema", 1);
+        report.addProperty("engine", "PrismaNative native terrain 0.4");
+        report.addProperty("minecraftTarget", "1.21.11");
+        report.addProperty("java", System.getProperty("java.version", "unknown"));
+        report.addProperty("os", System.getProperty("os.name", "unknown"));
+        report.addProperty("architecture", System.getProperty("os.arch", "unknown"));
+        report.addProperty("backendAbiAccepted", VulkanModMixinPlugin.isSupported());
+        report.addProperty("backendSha256", VulkanModMixinPlugin.artifactHash());
+        report.addProperty("backendReason", VulkanModMixinPlugin.reason());
+        report.addProperty("state", state);
+        report.addProperty("selectedPack", selectedPack);
+        report.addProperty("livePrismaPipelines", pipelines);
+        report.addProperty("gpuRenderingValidation", "not_run_by_this_report");
+        Path directory = gameDir.resolve("config/prismanative");
+        try {
+            if (Files.isSymbolicLink(directory) || Files.isSymbolicLink(directory.getParent())) return;
+            Files.createDirectories(directory);
+            Path temporary = Files.createTempFile(directory, "environment-", ".tmp");
+            try {
+                Files.writeString(temporary, new GsonBuilder().setPrettyPrinting().create().toJson(report));
+                Files.move(temporary, directory.resolve("environment-report.json"), StandardCopyOption.REPLACE_EXISTING);
+            } finally { Files.deleteIfExists(temporary); }
+        } catch (IOException | SecurityException error) {
+            System.getLogger("PrismaNative").log(System.Logger.Level.WARNING,
+                    "Could not save environment report: " + error.getMessage());
+        }
+    }
+}

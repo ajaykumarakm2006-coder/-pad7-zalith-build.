@@ -1,1 +1,12 @@
-VulkanMod-Android terrain source templates, derived from Endiq-jar/VulkanMod-Android. Apache License 2.0. See UPSTREAM-LICENSE.txt. Modified sample packs add only block-light based tinting for this prototype.
+Terrain source templates terrain.vsh and terrain.fsh are derived from
+Endiq-jar/VulkanMod-Android. The retained upstream license is in
+UPSTREAM-LICENSE.txt. The repository-level Apache-2.0 attribution is retained;
+upstream mixed license/provenance requires per-file review before broader reuse.
+
+Natural and Warm Torch retain the v0.3 block-light tint modifications.
+Native Identity uses the unchanged terrain template stages.
+Native Daylight adds original PrismaNative fixed-direction terrain lighting,
+derivative geometric normals and bounded atmospheric tint; it has no cast shadows.
+daylight_lighting.glsl is original PrismaNative contributor code under Apache-2.0.
+
+These samples include no Prizma Visuals proprietary source or assets.

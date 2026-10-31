@@ -1,7 +1,14 @@
 {
   "required": true,
   "package": "org.pad7.prismanative.mixin",
+  "plugin": "org.pad7.prismanative.backend.vulkanmod.VulkanModMixinPlugin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["ShaderLoadMixin"],
+  "client": [
+    "PipelineManagerMixin",
+    "RendererLifecycleMixin",
+    "PipelineConstructionMixin",
+    "DescriptorSetsConstructionMixin",
+    "GraphicsPipelineAllocationMixin"
+  ],
   "injectors": { "defaultRequire": 1 }
 }

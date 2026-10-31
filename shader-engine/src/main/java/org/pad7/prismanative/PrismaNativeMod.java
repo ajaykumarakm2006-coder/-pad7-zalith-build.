@@ -2,11 +2,11 @@ package org.pad7.prismanative;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
+import org.pad7.prismanative.engine.EngineRuntime;
 
 public final class PrismaNativeMod implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
-        // Read-only configuration; no changes to Minecraft settings/worlds.
-        NativePackSource.initialize(FabricLoader.getInstance().getGameDir());
+        EngineRuntime.initialize(FabricLoader.getInstance().getGameDir());
     }
 }

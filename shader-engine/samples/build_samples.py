@@ -1,44 +1,150 @@
 #!/usr/bin/env python3
-"""Build two native VulkanMod terrain shader packs without touching the game."""
+"""Build deterministic native terrain packs without touching a game profile.
+
+Legacy v0.3 stages/names are retained. Identity uses the unchanged templates.
+Daylight is original scene shading: no compatibility or GPU-validation claim.
+"""
+from __future__ import annotations
+import argparse
 from pathlib import Path
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
-VM = ROOT / "samples/templates"
-OUT = ROOT / "dist"
-OUT.mkdir(parents=True, exist_ok=True)
+TEMPLATES = ROOT / "samples/templates"
+DEFAULT_OUT = ROOT / "dist"
+FIXED_TIMESTAMP = (2020, 1, 1, 0, 0, 0)
+TERRAIN_ROOT = "shaders/basic/terrain/"
 
-vertex = (VM / "terrain.vsh").read_text()
-fragment = (VM / "terrain.fsh").read_text()
-vertex_out = "layout (location = 4) out flat float fadeFactor;"
-vertex_assign = "    vertexColor = Color * sample_lightmap2(Sampler2, Position.a);"
-fragment_in = "layout (location = 4) in flat float fadeFactor;"
-fragment_before_fog = "    fragColor = apply_fog("
-assert vertex.count(vertex_out) == vertex.count(vertex_assign) == 1
-assert fragment.count(fragment_in) == fragment.count(fragment_before_fog) == 1
 
-# Existing vanilla block-/sky-light signals. No new light sources or texture fetches.
-vertex = vertex.replace(vertex_out, vertex_out + "\nlayout (location = 5) out float prismaLocalLight;")
-vertex = vertex.replace(vertex_assign, vertex_assign + """
+def replace_once(source: str, anchor: str, replacement: str) -> str:
+    if source.count(anchor) != 1:
+        raise ValueError(f"Expected exactly one template anchor: {anchor!r}")
+    return source.replace(anchor, replacement, 1)
+
+
+def legacy_sources(vertex: str, fragment: str, tint: tuple[float, float, float],
+                   strength: float) -> tuple[str, str]:
+    vertex_out = "layout (location = 4) out flat float fadeFactor;"
+    vertex_assign = "    vertexColor = Color * sample_lightmap2(Sampler2, Position.a);"
+    fragment_in = "layout (location = 4) in flat float fadeFactor;"
+    fragment_before_fog = "    fragColor = apply_fog("
+    vertex = replace_once(vertex, vertex_out,
+                          vertex_out + "\nlayout (location = 5) out float prismaLocalLight;")
+    vertex = replace_once(vertex, vertex_assign, vertex_assign + """
     uint packedLight = uint(Position.a);
     float blockLight = float((packedLight >> 12) & 15u) / 15.0;
     float skyLight = float((packedLight >> 4) & 15u) / 15.0;
     prismaLocalLight = clamp(blockLight - skyLight * 0.65, 0.0, 1.0);""")
-fragment = fragment.replace(fragment_in, fragment_in + "\nlayout (location = 5) in float prismaLocalLight;")
-
-packs = [
-    ("PrismaNative-Natural-v0.3.zip", "Natural", (1.04, 0.995, 0.96), 0.40),
-    ("PrismaNative-WarmTorch-v0.3.zip", "Warm Torch", (1.11, 0.985, 0.89), 0.72),
-]
-for filename, name, tint, strength in packs:
+    fragment = replace_once(fragment, fragment_in,
+                            fragment_in + "\nlayout (location = 5) in float prismaLocalLight;")
     grade = (f"    color.rgb *= mix(vec3(1.0), "
              f"vec3({tint[0]:.3f}, {tint[1]:.3f}, {tint[2]:.3f}), "
              f"clamp(prismaLocalLight, 0.0, 1.0) * {strength:.2f});\n")
-    fsh = fragment.replace(fragment_before_fog, grade + fragment_before_fog)
-    assert "layout (location = 5) in float prismaLocalLight;" in fsh
-    assert "layout (location = 5) out float prismaLocalLight;" in vertex
-    with ZipFile(OUT / filename, "w", compression=ZIP_DEFLATED, compresslevel=7) as z:
-        z.writestr("prisma-pack.properties", f"format=1\ntarget=vulkanmod-terrain\nname={name}\n")
-        z.writestr("shaders/basic/terrain/terrain.vsh", vertex)
-        z.writestr("shaders/basic/terrain/terrain.fsh", fsh)
-    print(f"Built {OUT / filename}")
+    return vertex, replace_once(fragment, fragment_before_fog, grade + fragment_before_fog)
+
+
+def daylight_sources(vertex: str, fragment: str) -> tuple[str, str]:
+    vertex_out = "layout (location = 4) out flat float fadeFactor;"
+    fragment_in = "layout (location = 4) in flat float fadeFactor;"
+    vertex = replace_once(vertex, vertex_out, vertex_out + """
+layout (location = 5) out vec3 prismaRelativeWorldPosition;
+layout (location = 6) out vec2 prismaBlockSkyLight;""")
+    fragment = replace_once(fragment, fragment_in, fragment_in + """
+layout (location = 5) in vec3 prismaRelativeWorldPosition;
+layout (location = 6) in vec2 prismaBlockSkyLight;""")
+    position_assign = "    const vec3 pos = getVertexPosition();"
+    vertex = replace_once(vertex, position_assign, position_assign + """
+    // Camera-relative section/model offsets retain the original world axes.
+    prismaRelativeWorldPosition = pos;
+    uint prismaPackedLight = uint(Position.a);
+    prismaBlockSkyLight = vec2(float((prismaPackedLight >> 12) & 15u),
+                              float((prismaPackedLight >> 4) & 15u)) / 15.0;""")
+    fog_include = '#include "fog.glsl"'
+    fragment = replace_once(fragment, fog_include,
+                            fog_include + '\n#include "prisma/daylight_lighting.glsl"')
+    fade = "    color = mix(FogColor * vec4(1, 1, 1, color.a), color, fadeFactor);"
+    fragment = replace_once(fragment, fade, """    // Scene lighting precedes fade, cutout and the renderer's original fog.
+    color.rgb = prismaDaylight(color.rgb, prismaRelativeWorldPosition,
+                               prismaBlockSkyLight, FogColor.rgb);
+""" + fade)
+    return vertex, fragment
+
+
+def pack_entries(name: str, description: str, vertex: str,
+                 fragment: str) -> dict[str, bytes]:
+    manifest = ("format=1\ntarget=vulkanmod-terrain\n"
+                f"name={name}\ndescription={description}\n")
+    return {
+        "prisma-pack.properties": manifest.encode("utf-8"),
+        TERRAIN_ROOT + "terrain.vsh": vertex.encode("utf-8"),
+        TERRAIN_ROOT + "terrain.fsh": fragment.encode("utf-8"),
+        "ATTRIBUTION.txt": (TEMPLATES / "ATTRIBUTION.txt").read_bytes(),
+        "UPSTREAM-LICENSE.txt": (TEMPLATES / "UPSTREAM-LICENSE.txt").read_bytes(),
+    }
+
+
+def build_definitions() -> dict[str, dict[str, bytes]]:
+    vertex = (TEMPLATES / "terrain.vsh").read_text(encoding="utf-8")
+    fragment = (TEMPLATES / "terrain.fsh").read_text(encoding="utf-8")
+    definitions = {}
+    for filename, name, tint, strength in [
+        ("PrismaNative-Natural-v0.3.zip", "Natural", (1.04, 0.995, 0.96), 0.40),
+        ("PrismaNative-WarmTorch-v0.3.zip", "Warm Torch", (1.11, 0.985, 0.89), 0.72),
+    ]:
+        vsh, fsh = legacy_sources(vertex, fragment, tint, strength)
+        definitions[filename] = pack_entries(
+            name, "Legacy v0.3 packed-lightmap tint fixture", vsh, fsh)
+    definitions["PrismaNative-Identity-v0.4.zip"] = pack_entries(
+        "Native Identity", "Unchanged VulkanMod terrain stages for ABI regression",
+        vertex, fragment)
+    vsh, fsh = daylight_sources(vertex, fragment)
+    daylight = pack_entries(
+        "Native Daylight", "Experimental fixed-direction faceted terrain lighting",
+        vsh, fsh)
+    daylight[TERRAIN_ROOT + "prisma/daylight_lighting.glsl"] = (
+        TEMPLATES / "daylight_lighting.glsl").read_bytes()
+    daylight["README.txt"] = (
+        "PrismaNative Native Daylight experiment\n"
+        "Uses existing terrain draws, no fullscreen effects and no new descriptors.\n"
+        "The artistic sun direction is FIXED, not synchronized with world time.\n"
+        "CurrentTime is deliberately not treated as Minecraft day time.\n"
+        "Face normals are derivatives of terrain position, not authored normals.\n"
+        "Uses existing block/sky light; no new gameplay or dynamic light sources.\n"
+        "No cast shadows, water/reflections, PBR, PC GLSL or Bedrock compatibility.\n"
+        "Preserves terrain alpha, cutout, chunk fade, texture sampling and fog.\n"
+        "Native compilation is not Android GPU rendering validation.\n"
+    ).encode("utf-8")
+    definitions["PrismaNative-Daylight-v0.4.zip"] = daylight
+    return definitions
+
+
+def write_pack(path: Path, entries: dict[str, bytes]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with ZipFile(path, "w", compression=ZIP_DEFLATED, compresslevel=7) as archive:
+        for name, content in sorted(entries.items()):
+            entry = ZipInfo(name, date_time=FIXED_TIMESTAMP)
+            entry.compress_type = ZIP_DEFLATED
+            entry.create_system = 3
+            entry.external_attr = 0o100644 << 16
+            archive.writestr(entry, content, compress_type=ZIP_DEFLATED, compresslevel=7)
+
+
+def build(output: Path) -> list[Path]:
+    artifacts = []
+    for filename, entries in build_definitions().items():
+        path = output / filename
+        write_pack(path, entries)
+        artifacts.append(path)
+    return artifacts
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUT)
+    args = parser.parse_args()
+    for artifact in build(args.output_dir):
+        print(f"Built {artifact}")
+
+
+if __name__ == "__main__":
+    main()
