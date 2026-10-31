@@ -11,7 +11,12 @@ base {
 }
 
 repositories { mavenCentral() }
-dependencyLocking { lockAllConfigurations() }
+dependencyLocking {
+    lockAllConfigurations()
+    // Loom generates these coordinates/archives locally (some IDs depend on paths).
+    // Published inputs and the original renderer JAR are pinned independently.
+    ignoredDependencies.addAll(['loom:*', 'net.minecraft:*', 'remapped.unspecified:*'])
+}
 
 def backendJar = file('libs/vulkanmod-pinned.jar')
 if (!backendJar.isFile()) {
