@@ -1,11 +1,9 @@
 package org.pad7.prismanative.mixin;
 
-import net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
-import net.vulkanmod.render.vertex.TerrainBufferBuilder;
 import org.pad7.prismanative.material.TerrainMaterialBits;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -19,11 +17,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class FluidMaterialMixin {
     @Unique private int prismaNative$material = TerrainMaterialBits.NONE;
 
-    @Inject(method = "render(Lnet/fabricmc/fabric/api/client/render/fluid/v1/FluidRenderHandler;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;Lnet/minecraft/core/BlockPos;Lnet/vulkanmod/render/vertex/TerrainBufferBuilder;)V",
+    // renderLiquid is called immediately before the renderer creates its
+    // fluid quads and exposes fluid type without a Fabric-API compile dependency.
+    @Inject(method = "renderLiquid(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;Lnet/minecraft/core/BlockPos;)V",
             at = @At("HEAD"), remap = false)
-    private void prismaNative$setFluidMaterial(FluidRenderHandler handler, BlockState block,
-                                               FluidState fluid, BlockPos position,
-                                               TerrainBufferBuilder builder, CallbackInfo callback) {
+    private void prismaNative$setFluidMaterial(BlockState block, FluidState fluid,
+                                               BlockPos position, CallbackInfo callback) {
         prismaNative$material = fluid.is(FluidTags.WATER) ? TerrainMaterialBits.WATER
                 : fluid.is(FluidTags.LAVA) ? TerrainMaterialBits.LAVA
                 : TerrainMaterialBits.NONE;
