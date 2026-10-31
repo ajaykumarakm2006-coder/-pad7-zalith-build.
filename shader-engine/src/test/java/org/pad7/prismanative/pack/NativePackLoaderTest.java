@@ -142,6 +142,30 @@ class NativePackLoaderTest {
         assertFalse(Files.exists(config()));
     }
 
+    @Test void optionalCloudShadersRequireBothStagesAndRemainImmutable() throws Exception {
+        String cloudV = "shaders/basic/clouds/clouds.vsh";
+        String cloudF = "shaders/basic/clouds/clouds.fsh";
+        Map<String, byte[]> incomplete = entries();
+        incomplete.put(cloudV, bytes(SOURCE));
+        writePack("cloud-incomplete.zip", incomplete);
+        var denied = NativePackLoader.load(gameDir, "cloud-incomplete.zip");
+        assertFalse(denied.loaded());
+        assertTrue(denied.message().contains("must both be present"), denied.message());
+
+        Map<String, byte[]> complete = entries();
+        complete.put(cloudV, bytes(SOURCE));
+        complete.put(cloudF, bytes(SOURCE));
+        writePack("cloud-complete.zip", complete);
+        var loaded = NativePackLoader.load(gameDir, "cloud-complete.zip");
+        assertTrue(loaded.loaded(), loaded.message());
+        NativePack pack = loaded.pack().orElseThrow();
+        assertTrue(pack.hasClouds());
+        assertEquals(SOURCE, pack.cloudVertexSource());
+        assertEquals(SOURCE, pack.cloudFragmentSource());
+        assertThrows(UnsupportedOperationException.class, () -> pack.stages().clear());
+        assertFalse(NativePackLoader.load(gameDir, "cloud-incomplete.zip").loaded());
+    }
+
     @Test void missingStageAndWrongManifestAreRejected() throws Exception {
         var missing = entries();
         missing.remove(FRAGMENT_PATH);

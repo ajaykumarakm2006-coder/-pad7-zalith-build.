@@ -14,7 +14,7 @@ class SamplePackTests(unittest.TestCase):
             a = build_samples.build(Path(first))
             b = build_samples.build(Path(second))
             self.assertEqual([p.name for p in a], [p.name for p in b])
-            self.assertEqual(4, len(a))
+            self.assertEqual(5, len(a))
             for left, right in zip(a, b):
                 self.assertEqual(hashlib.sha256(left.read_bytes()).digest(),
                                  hashlib.sha256(right.read_bytes()).digest())
@@ -60,6 +60,12 @@ class SamplePackTests(unittest.TestCase):
         self.assertIn("dFdx(relativeWorldPosition)", include)
         self.assertIn("1.0e-16", include)
         self.assertIn("sun direction is FIXED", entries["README.txt"].decode())
+
+    def test_cloudscape_adds_a_complete_cloud_stage_pair(self):
+        archive = build_samples.build_definitions()["PrismaNative-Cloudscape-v0.5.zip"]
+        self.assertIn(build_samples.CLOUD_ROOT + "clouds.vsh", archive)
+        self.assertIn(build_samples.CLOUD_ROOT + "clouds.fsh", archive)
+        self.assertIn("cloud render families", archive["README.txt"].decode())
 
     def test_each_archive_is_native_and_has_notices(self):
         with tempfile.TemporaryDirectory() as directory:

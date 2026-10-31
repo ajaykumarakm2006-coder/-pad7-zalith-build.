@@ -74,8 +74,46 @@ public final class SpirvContract {
         });
     }
 
+    /**
+     * Independent native cloud pipeline contract: POSITION_COLOR vertices,
+     * cloud MVP/model offset and the VulkanMod fog/color uniform block.
+     * It is not compatible with the compressed-terrain pipeline.
+     */
+    public static void validateClouds(byte[] vertex, byte[] fragment) {
+        Reflection v = reflectClouds(vertex, ShaderCompiler.Stage.VERTEX);
+        Reflection f = reflectClouds(fragment, ShaderCompiler.Stage.FRAGMENT);
+        Map<Integer, String> expectedInputs = Map.of(0, "f32x3", 1, "f32x4");
+        if (!v.inputs.keySet().equals(expectedInputs.keySet())) {
+            fail("cloud vertex inputs require POSITION_COLOR locations 0 vec3 and 1 vec4");
+        }
+        expectedInputs.forEach((location, type) -> {
+            if (!v.inputs.get(location).type.equals(type)) fail("invalid cloud vertex input " + location);
+        });
+        if (f.outputs.size() != 1 || !f.outputs.containsKey(0)
+                || !f.outputs.get(0).type.equals("f32x4")) {
+            fail("cloud fragment output must be one vec4 color at location 0");
+        }
+        f.inputs.forEach((location, input) -> {
+            if (!input.equals(v.outputs.get(location))) fail("cloud stage varying mismatch at " + location);
+        });
+        if (!v.descriptors.keySet().equals(Set.of(0, 1))
+                || !f.descriptors.keySet().equals(Set.of(1))) {
+            fail("cloud descriptors must be vertex UBOs 0/1 and fragment UBO 1");
+        }
+        if (!v.descriptors.get(1).equals(f.descriptors.get(1))) {
+            fail("cloud shared UBO1 differs between shader stages");
+        }
+        if (v.pushConstantBytes != 0 || f.pushConstantBytes != 0) {
+            fail("cloud pipeline has no push constants");
+        }
+    }
+
+    private static Reflection reflectClouds(byte[] bytes, ShaderCompiler.Stage expectedStage) {
+        return new Module(bytes, expectedStage, true).reflect();
+    }
+
     public static Reflection reflect(byte[] bytes, ShaderCompiler.Stage expectedStage) {
-        return new Module(bytes, expectedStage).reflect();
+        return new Module(bytes, expectedStage, false).reflect();
     }
 
     /** Heap SPIR-V is converted explicitly; no released shaderc result is retained. */
@@ -91,6 +129,7 @@ public final class SpirvContract {
 
     private static final class Module {
         private final ShaderCompiler.Stage stage;
+        private final boolean clouds;
         private final Map<Integer, Type> types = new HashMap<>();
         private final Map<Integer, Variable> variables = new LinkedHashMap<>();
         private final Map<Integer, Long> constants = new HashMap<>();
@@ -100,8 +139,9 @@ public final class SpirvContract {
         private final int bound;
         private int entryCount;
 
-        private Module(byte[] bytes, ShaderCompiler.Stage expectedStage) {
+        private Module(byte[] bytes, ShaderCompiler.Stage expectedStage, boolean clouds) {
             stage = expectedStage;
+            this.clouds = clouds;
             if (bytes == null || bytes.length < 20 || bytes.length > MAX_BYTES || (bytes.length & 3) != 0) {
                 throw new ShaderCompilationException("Invalid SPIR-V byte length");
             }
@@ -237,20 +277,35 @@ public final class SpirvContract {
         }
 
         private Descriptor descriptor(int binding, int storage, int pointee) {
-            if (binding < 0 || binding > 4) fail("terrain descriptors are restricted to bindings 0..4");
+            if (clouds) {
+                if (binding < 0 || binding > 1) fail("cloud descriptors are restricted to bindings 0 and 1");
+            } else if (binding < 0 || binding > 4) {
+                fail("terrain descriptors are restricted to bindings 0..4");
+            }
             if (binding <= 2) {
                 if (storage != UNIFORM) fail("binding " + binding + " must be a uniform buffer");
                 if (stage == ShaderCompiler.Stage.FRAGMENT && binding != 1) fail("UBO " + binding + " has vertex-only visibility");
                 Type structure = type(pointee, 30);
                 if (!decorations.getOrDefault(pointee, Map.of()).containsKey(BLOCK)) fail("uniform structure lacks Block decoration");
-                switch (binding) {
-                    case 0 -> validateMembers(pointee, structure, new String[]{"mat4<f32x4>", "i32"}, new int[]{0, 64});
-                    case 1 -> validateMembers(pointee, structure,
-                            new String[]{"f32x4", "f32", "f32", "f32", "f32", "f32", "f32", "f32", "i32x2", "f32x2", "i32"},
-                            new int[]{0, 16, 20, 24, 28, 32, 36, 40, 48, 56, 64});
-                    case 2 -> validateMembers(pointee, structure,
-                            new String[]{"i32x4[128;stride=16]", "f32x4[128;stride=16]"}, new int[]{0, 2048});
-                    default -> throw new AssertionError();
+                if (clouds) {
+                    switch (binding) {
+                        case 0 -> validateMembers(pointee, structure,
+                                new String[]{"mat4<f32x4>", "f32x3"}, new int[]{0, 64});
+                        case 1 -> validateMembers(pointee, structure,
+                                new String[]{"f32x4", "f32"}, new int[]{0, 16});
+                        default -> throw new AssertionError();
+                    }
+                } else {
+                    switch (binding) {
+                        case 0 -> validateMembers(pointee, structure,
+                                new String[]{"mat4<f32x4>", "i32"}, new int[]{0, 64});
+                        case 1 -> validateMembers(pointee, structure,
+                                new String[]{"f32x4", "f32", "f32", "f32", "f32", "f32", "f32", "f32", "i32x2", "f32x2", "i32"},
+                                new int[]{0, 16, 20, 24, 28, 32, 36, 40, 48, 56, 64});
+                        case 2 -> validateMembers(pointee, structure,
+                                new String[]{"i32x4[128;stride=16]", "f32x4[128;stride=16]"}, new int[]{0, 2048});
+                        default -> throw new AssertionError();
+                    }
                 }
                 List<String> members = new ArrayList<>();
                 for (int i = 0; i < structure.operands.length; i++) {

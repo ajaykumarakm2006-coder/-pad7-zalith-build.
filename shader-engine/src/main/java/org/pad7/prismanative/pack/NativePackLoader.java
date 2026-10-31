@@ -83,6 +83,22 @@ public final class NativePackLoader {
                     if (versionDirectiveEnd(source) < 0) throw new IOException("Stage must begin with #version: " + path);
                     stages.put(stage, source);
                 }
+                boolean cloudVertex = entries.containsKey(NativePack.STAGE_PREFIX + NativePack.CLOUD_VERTEX_STAGE);
+                boolean cloudFragment = entries.containsKey(NativePack.STAGE_PREFIX + NativePack.CLOUD_FRAGMENT_STAGE);
+                if (cloudVertex != cloudFragment) {
+                    throw new IOException("Optional cloud vertex and fragment stages must both be present");
+                }
+                if (cloudVertex) {
+                    for (String stage : List.of(NativePack.CLOUD_VERTEX_STAGE, NativePack.CLOUD_FRAGMENT_STAGE)) {
+                        String path = NativePack.STAGE_PREFIX + stage;
+                        byte[] bytes = read(archive, required(entries, path), MAX_STAGE_BYTES);
+                        sourceBytes += bytes.length;
+                        if (sourceBytes > MAX_SOURCE_BYTES) throw new IOException("Native stages exceed source byte budget");
+                        String source = utf8(bytes, path);
+                        if (versionDirectiveEnd(source) < 0) throw new IOException("Cloud stage must begin with #version: " + path);
+                        stages.put(stage, source);
+                    }
+                }
                 Map<String, String> includes = new HashMap<>();
                 for (Map.Entry<String, ZipEntry> item : entries.entrySet()) {
                     if (item.getKey().startsWith("shaders/") && item.getKey().endsWith(".glsl") && !item.getValue().isDirectory()) {

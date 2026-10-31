@@ -17,7 +17,7 @@ import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Native terrain session. All Vulkan work runs in verified renderer hooks;
+ * Native terrain + cloud sessions. All Vulkan work runs in verified renderer hooks;
  * screens only enqueue requests. Stock shader loading is never intercepted.
  */
 public final class EngineRuntime {
@@ -25,8 +25,8 @@ public final class EngineRuntime {
     private static final int PROBATION_FRAMES = 120;
     private static final AtomicReference<EngineSettings> REQUEST = new AtomicReference<>();
     private static final EngineSession<Generation> SESSION = new EngineSession<>(
-            generation -> VulkanModBackend.retire(generation.pipeline()),
-            generation -> VulkanModBackend.destroyNow(generation.pipeline()));
+            EngineRuntime::retireGeneration,
+            EngineRuntime::destroyGeneration);
     private static Path gameDir;
     private static RecoveryJournal journal;
     private static EngineSettings settings;
@@ -36,7 +36,18 @@ public final class EngineRuntime {
     private static volatile String status = "Waiting for VulkanMod";
     private static volatile String activePack = "Stock VulkanMod";
 
-    private record Generation(EngineSettings settings, String hash, GraphicsPipeline pipeline, boolean cached) {}
+    private record Generation(EngineSettings settings, String hash,
+                              GraphicsPipeline pipeline, GraphicsPipeline clouds, boolean cached) {}
+
+    private static void retireGeneration(Generation generation) {
+        VulkanModBackend.retire(generation.pipeline());
+        VulkanModBackend.retire(generation.clouds());
+    }
+
+    private static void destroyGeneration(Generation generation) {
+        VulkanModBackend.destroyNow(generation.pipeline());
+        VulkanModBackend.destroyNow(generation.clouds());
+    }
 
     private EngineRuntime() {}
 
@@ -103,22 +114,41 @@ public final class EngineRuntime {
             return;
         }
         var pack = result.pack().orElseThrow();
+        GraphicsPipeline candidateTerrain = null;
+        GraphicsPipeline candidateClouds = null;
         try {
-            // If native compilation or the driver kills the process, next launch
-            // will not automatically repeat the offending activation.
+            // A failed compile/driver construction never replaces the active pair.
             journal.begin(requested.pack(), pack.sha256());
-            status = "Compiling native terrain: " + pack.name();
+            status = "Compiling native terrain" + (pack.hasClouds() ? " + clouds: " : ": ") + pack.name();
+            var compiler = new ShadercCompiler();
+            var cache = new CompiledProgramCache(gameDir);
             String vertex = IncludeResolver.expand("shaders/basic/terrain/terrain.vsh", pack.vertexSource(),
                     pack.includes(), EngineRuntime::backendInclude);
             String fragment = IncludeResolver.expand("shaders/basic/terrain/terrain.fsh", pack.fragmentSource(),
                     pack.includes(), EngineRuntime::backendInclude);
-            var compiled = new CompiledProgramCache(gameDir).compile(vertex, fragment, new ShadercCompiler());
-            GraphicsPipeline candidate = VulkanModBackend.create(pack.sha256().substring(0, 12),
-                    compiled.vertex(), compiled.fragment());
-            SESSION.stage(new Generation(requested, pack.sha256(), candidate, compiled.cached()));
+            var terrain = cache.compile(vertex, fragment, compiler);
+            candidateTerrain = VulkanModBackend.create(pack.sha256().substring(0, 12),
+                    terrain.vertex(), terrain.fragment());
+            boolean cached = terrain.cached();
+            if (pack.hasClouds()) {
+                String cloudVertex = IncludeResolver.expand("shaders/basic/clouds/clouds.vsh",
+                        pack.cloudVertexSource(), pack.includes(), EngineRuntime::backendInclude);
+                String cloudFragment = IncludeResolver.expand("shaders/basic/clouds/clouds.fsh",
+                        pack.cloudFragmentSource(), pack.includes(), EngineRuntime::backendInclude);
+                var cloudProgram = cache.compileClouds(cloudVertex, cloudFragment, compiler);
+                candidateClouds = VulkanModBackend.createClouds(pack.sha256().substring(0, 12),
+                        cloudProgram.vertex(), cloudProgram.fragment());
+                cached &= cloudProgram.cached();
+            }
+            SESSION.stage(new Generation(requested, pack.sha256(), candidateTerrain, candidateClouds, cached));
+            candidateTerrain = null; // Session now owns both pipelines.
+            candidateClouds = null;
             submittedFrames = 0;
-            status = "Ready; awaiting terrain pipeline preflight: " + pack.name();
+            status = "Ready; awaiting native terrain draw: " + pack.name()
+                    + (pack.hasClouds() ? " (+ cloud pipeline)" : "");
         } catch (IOException | RuntimeException | LinkageError failure) {
+            VulkanModBackend.destroyNow(candidateClouds);
+            VulkanModBackend.destroyNow(candidateTerrain);
             clearJournal();
             status = "Pack rejected; previous/stock rendering retained: " + concise(failure);
             LOG.log(System.Logger.Level.WARNING, status, failure);
@@ -145,11 +175,36 @@ public final class EngineRuntime {
             settings = selected.settings();
             activePack = settings.pack();
             saveSettings(settings);
-            status = "Active native terrain: " + activePack + (selected.cached() ? " (SPIR-V cache)" : "");
+            status = "Active native terrain" + (selected.clouds() != null ? " + clouds: " : ": ")
+                    + activePack + (selected.cached() ? " (SPIR-V cache)" : "");
             LOG.log(System.Logger.Level.INFO, status);
             writeReport();
         }
         return selected.pipeline();
+    }
+
+    /**
+     * Called immediately before the VulkanMod CloudRenderer VBO.bind operation,
+     * after its blend/depth/cull state has been configured. The stock cloud
+     * pipeline is always returned on failure or for terrain-only packs.
+     */
+    public static GraphicsPipeline chooseClouds(GraphicsPipeline stock) {
+        if (!ready) return stock;
+        Generation active = SESSION.active();
+        if (active == null || active.clouds() == null) return stock;
+        try {
+            VulkanModBackend.preflight(active.clouds());
+            usedThisFrame = true;
+            return active.clouds();
+        } catch (RuntimeException | LinkageError failure) {
+            SESSION.disable();
+            activePack = "Stock VulkanMod";
+            status = "Cloud pipeline rejected; disabled native pack: " + concise(failure);
+            clearJournal();
+            LOG.log(System.Logger.Level.WARNING, status, failure);
+            writeReport();
+            return stock;
+        }
     }
 
     /** Submitted frames are a recovery probation, not proof of image correctness. */
@@ -160,7 +215,7 @@ public final class EngineRuntime {
 
     public static void onBackendDestroy() {
         // PipelineManager teardown is reached after the renderer's idle wait.
-        SESSION.destroy(generation -> VulkanModBackend.destroyNow(generation.pipeline()));
+        SESSION.destroy(EngineRuntime::destroyGeneration);
         VulkanModBackend.destroyAllNow();
         ready = false;
         usedThisFrame = false;

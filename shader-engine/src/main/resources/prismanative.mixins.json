@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "PipelineManagerMixin",
+    "CloudRendererMixin",
     "RendererLifecycleMixin",
     "PipelineConstructionMixin",
     "DescriptorSetsConstructionMixin",

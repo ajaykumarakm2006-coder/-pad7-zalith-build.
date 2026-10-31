@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Verify injection targets against the actual hash-pinned binary, without initializing it. */
 class PinnedMixinContractTest {
     private static final List<String> MIXINS = List.of(
-            "PipelineManagerMixin", "RendererLifecycleMixin", "PipelineConstructionMixin",
+            "PipelineManagerMixin", "CloudRendererMixin", "RendererLifecycleMixin", "PipelineConstructionMixin",
             "DescriptorSetsConstructionMixin", "GraphicsPipelineAllocationMixin");
 
     @Test void pinnedArtifactAndEveryInjectionSiteAgree() throws Exception {
@@ -69,7 +69,8 @@ class PinnedMixinContractTest {
                                         .filter(instruction -> instruction instanceof MethodInsnNode call
                                                 && owner.equals(call.owner)
                                                 && methodAndDescriptor.equals(call.name + call.desc)).count();
-                                assertEquals(1, count, simpleName + " exact invocation must exist once: " + invoke);
+                                long expected = simpleName.equals("CloudRendererMixin") ? 2 : 1;
+                                assertEquals(expected, count, simpleName + " exact invocation count: " + invoke);
                             }
                             checks++;
                         }

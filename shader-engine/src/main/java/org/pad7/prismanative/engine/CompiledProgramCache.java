@@ -27,7 +27,16 @@ public final class CompiledProgramCache {
     public CompiledProgramCache(Path gameDir) { directory = gameDir.resolve("config/prismanative/cache/spirv"); }
 
     public Program compile(String vertexSource, String fragmentSource, ShaderCompiler compiler) {
-        String key = hash(ShadercCompiler.CACHE_VERSION + "\0native-terrain-abi1\0"
+        return compileFamily("terrain", vertexSource, fragmentSource, compiler);
+    }
+
+    public Program compileClouds(String vertexSource, String fragmentSource, ShaderCompiler compiler) {
+        return compileFamily("clouds", vertexSource, fragmentSource, compiler);
+    }
+
+    private Program compileFamily(String family, String vertexSource, String fragmentSource, ShaderCompiler compiler) {
+        if (!family.equals("terrain") && !family.equals("clouds")) throw new IllegalArgumentException("Unknown shader family");
+        String key = hash(ShadercCompiler.CACHE_VERSION + "\0native-" + family + "-abi1\0"
                 + vertexSource + "\0" + fragmentSource);
         Path vertexFile = directory.resolve(key + ".vert.spv");
         Path fragmentFile = directory.resolve(key + ".frag.spv");
@@ -35,15 +44,15 @@ public final class CompiledProgramCache {
             if (safeDirectory() && regularModule(vertexFile) && regularModule(fragmentFile)) {
                 byte[] vertex = Files.readAllBytes(vertexFile);
                 byte[] fragment = Files.readAllBytes(fragmentFile);
-                SpirvContract.validateTerrain(vertex, fragment);
+                validateFamily(family, vertex, fragment);
                 return new Program(vertex, fragment, true);
             }
         } catch (IOException | IllegalArgumentException ignored) {
             // An interrupted write or obsolete/corrupt cache is a cache miss.
         }
-        byte[] vertex = compiler.compile("terrain/terrain.vsh", vertexSource, ShaderCompiler.Stage.VERTEX);
-        byte[] fragment = compiler.compile("terrain/terrain.fsh", fragmentSource, ShaderCompiler.Stage.FRAGMENT);
-        SpirvContract.validateTerrain(vertex, fragment);
+        byte[] vertex = compiler.compile(family + "/" + family + ".vsh", vertexSource, ShaderCompiler.Stage.VERTEX);
+        byte[] fragment = compiler.compile(family + "/" + family + ".fsh", fragmentSource, ShaderCompiler.Stage.FRAGMENT);
+        validateFamily(family, vertex, fragment);
         try {
             if (safeDirectory()) {
                 Files.createDirectories(directory);
@@ -55,6 +64,11 @@ public final class CompiledProgramCache {
             // A read-only or full cache must not prevent a valid native program.
         }
         return new Program(vertex, fragment, false);
+    }
+
+    private static void validateFamily(String family, byte[] vertex, byte[] fragment) {
+        if (family.equals("clouds")) SpirvContract.validateClouds(vertex, fragment);
+        else SpirvContract.validateTerrain(vertex, fragment);
     }
 
     private boolean safeDirectory() {

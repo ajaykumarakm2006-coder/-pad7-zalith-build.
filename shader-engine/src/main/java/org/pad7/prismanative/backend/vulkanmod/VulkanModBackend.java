@@ -1,6 +1,10 @@
 package org.pad7.prismanative.backend.vulkanmod;
 
 import net.vulkanmod.render.shader.PipelineConfigs;
+import net.vulkanmod.render.shader.ShaderLoadUtil;
+import net.vulkanmod.vulkan.shader.PipelineConfig;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.vulkanmod.render.vertex.CustomVertexFormat;
 import net.vulkanmod.vulkan.Renderer;
 import net.vulkanmod.vulkan.memory.MemoryManager;
@@ -15,7 +19,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
 
-/** Native terrain integration only; uses the renderer's device, resources and command stream. */
+/** Native terrain + clouds pipelines; uses the renderer's device, resources and command stream. */
 public final class VulkanModBackend {
     private static final Set<GraphicsPipeline> LIVE = Collections.newSetFromMap(new IdentityHashMap<>());
     private static final Set<GraphicsPipeline> RETIRED = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -24,6 +28,21 @@ public final class VulkanModBackend {
 
     /** Call only on the renderer thread, after PipelineManager.init has completed. */
     public static GraphicsPipeline create(String id, byte[] vertex, byte[] fragment) {
+        return createPipeline("PrismaNative/terrain/" + id,
+                CustomVertexFormat.COMPRESSED_TERRAIN, PipelineConfigs.TERRAIN, vertex, fragment);
+    }
+
+    /** Independent cloud draw path, with the stock VulkanMod cloud UBO schema. */
+    public static GraphicsPipeline createClouds(String id, byte[] vertex, byte[] fragment) {
+        var json = ShaderLoadUtil.getJsonConfig(ShaderLoadUtil.resolveShaderPath("basic/clouds"), "clouds");
+        if (json == null) throw new IllegalStateException("VulkanMod's cloud configuration is missing");
+        PipelineConfig config = PipelineConfig.fromJson("clouds", json);
+        return createPipeline("PrismaNative/clouds/" + id,
+                DefaultVertexFormat.POSITION_COLOR, config, vertex, fragment);
+    }
+
+    private static GraphicsPipeline createPipeline(String id, VertexFormat format,
+                                                   PipelineConfig config, byte[] vertex, byte[] fragment) {
         if (!VulkanModMixinPlugin.isSupported()) throw new IllegalStateException(VulkanModMixinPlugin.reason());
         ByteBuffer vertexBuffer = MemoryUtil.memAlloc(vertex.length);
         ByteBuffer fragmentBuffer = null;
@@ -31,9 +50,8 @@ public final class VulkanModBackend {
             fragmentBuffer = MemoryUtil.memAlloc(fragment.length);
             vertexBuffer.put(vertex).flip();
             fragmentBuffer.put(fragment).flip();
-            Pipeline.Builder builder = new Pipeline.Builder(CustomVertexFormat.COMPRESSED_TERRAIN,
-                    "PrismaNative/" + id);
-            builder.applyConfig(PipelineConfigs.TERRAIN);
+            Pipeline.Builder builder = new Pipeline.Builder(format, id);
+            builder.applyConfig(config);
             builder.setShaderSpirv(SpirvCompiler.ShaderKind.VERTEX_SHADER, vertexBuffer);
             builder.setShaderSpirv(SpirvCompiler.ShaderKind.FRAGMENT_SHADER, fragmentBuffer);
             try (PipelineConstructionScope scope = PipelineConstructionScope.begin()) {
@@ -55,7 +73,7 @@ public final class VulkanModBackend {
     }
 
     /**
-     * Realize the exact lazy state variant before WorldRenderer captures the
+     * Realize the exact lazy state variant before a render path captures the
      * pipeline for descriptor/SectionData updates. A failure can still return
      * the stock pipeline before any candidate draw is recorded.
      */

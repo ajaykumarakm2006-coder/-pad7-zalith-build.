@@ -1,0 +1,54 @@
+name: Build PrismaNative M2 terrain and clouds
+on:
+  push:
+    branches: [pad7/prismanative-m2-cloud-pipeline]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+      - name: Verify pinned VulkanMod dependency
+        run: python3 shader-engine/tools/fetch_backend.py
+      - name: Verify deterministic sample packs
+        run: python3 -m unittest discover -s shader-engine/samples -p 'test_*.py' -v
+      - name: Run loader unit tests
+        run: |
+          python3 shader-engine/samples/build_samples.py
+          bash shader-engine/tests/test_native_pack_source.sh
+      - name: Compile Fabric mod and run native shaderc and ABI tests
+        run: ./gradlew build --no-daemon --console=plain
+        working-directory: shader-engine
+      - name: Validate emitted SPIR-V independently
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y spirv-tools
+          python3 shader-engine/tools/validate_spirv.py --root shader-engine/build/native-smoke --report shader-engine/build/spirv-validation.json
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: PrismaNativeEngine-Pad7-SurfaceCompat
+          path: |
+            shader-engine/build/libs/PrismaNativeEngine-0.5.0-alpha-pad7-clouds1.jar
+            shader-engine/dist/*.zip
+            shader-engine/README.md
+            shader-engine/THIRD_PARTY_NOTICES.md
+            shader-engine/build/reports/tests/test/**
+            shader-engine/build/test-results/test/*.xml
+            shader-engine/build/native-smoke/**
+            shader-engine/build/spirv-validation.json
+          if-no-files-found: error
+          retention-days: 30
+

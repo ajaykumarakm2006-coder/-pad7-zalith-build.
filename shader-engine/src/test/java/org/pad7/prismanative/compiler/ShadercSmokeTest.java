@@ -88,10 +88,23 @@ class ShadercSmokeTest {
                 Files.write(output.resolve("terrain.frag.spv"), compiled.fragment);
                 Files.writeString(output.resolve("terrain.vert.expanded.glsl"), compiled.vertexSource);
                 Files.writeString(output.resolve("terrain.frag.expanded.glsl"), compiled.fragmentSource);
+                if (pack.hasClouds()) {
+                    String cloudVertex = IncludeResolver.expand(
+                            "shaders/basic/clouds/clouds.vsh", pack.cloudVertexSource(), pack.includes(), backend::get);
+                    String cloudFragment = IncludeResolver.expand(
+                            "shaders/basic/clouds/clouds.fsh", pack.cloudFragmentSource(), pack.includes(), backend::get);
+                    var cloudPair = new CompiledProgramCache(directory).compileClouds(
+                            cloudVertex, cloudFragment, new ShadercCompiler());
+                    SpirvContract.validateClouds(cloudPair.vertex(), cloudPair.fragment());
+                    Files.write(output.resolve("clouds.vert.spv"), cloudPair.vertex());
+                    Files.write(output.resolve("clouds.frag.spv"), cloudPair.fragment());
+                    Files.writeString(output.resolve("clouds.vert.expanded.glsl"), cloudVertex);
+                    Files.writeString(output.resolve("clouds.frag.expanded.glsl"), cloudFragment);
+                }
                 count++;
             }
         }
-        assertTrue(count >= 4, "Generate all legacy/identity/daylight sample packs before the smoke task");
+        assertTrue(count >= 5, "Generate all legacy/identity/daylight/cloudscape packs before the smoke task");
         assertEquals(0, ShadercCompiler.liveNativeHandles());
     }
 
@@ -118,6 +131,26 @@ class ShadercSmokeTest {
         String badVarying = fragment.replace("layout (location = 4) in flat float fadeFactor;", "layout (location = 4) in float fadeFactor;");
         byte[] varying = compiler.compile("varying.frag", badVarying, ShaderCompiler.Stage.FRAGMENT);
         assertThrows(ShaderCompilationException.class, () -> SpirvContract.validateTerrain(goodVertex, varying));
+        assertEquals(0, ShadercCompiler.liveNativeHandles());
+    }
+
+    @Test
+    void rejectsCloudShaderWithIncompatibleVulkanBinding() throws IOException {
+        var backend = backendIncludes();
+        String vertex = IncludeResolver.expand("shaders/basic/clouds/clouds.vsh",
+                Files.readString(Path.of("samples/templates/clouds.vsh")), Map.of(), backend::get);
+        String fragment = IncludeResolver.expand("shaders/basic/clouds/clouds.fsh",
+                Files.readString(Path.of("samples/templates/clouds.fsh")), Map.of(), backend::get);
+        var compiler = new ShadercCompiler();
+        byte[] goodVertex = compiler.compile("clouds.vsh", vertex, ShaderCompiler.Stage.VERTEX);
+        byte[] goodFragment = compiler.compile("clouds.fsh", fragment, ShaderCompiler.Stage.FRAGMENT);
+        SpirvContract.validateClouds(goodVertex, goodFragment);
+        assertTrue(new CompiledProgramCache(directory).compileClouds(vertex, fragment, compiler).cached()
+                || Files.isDirectory(directory.resolve("config/prismanative/cache/spirv")));
+        byte[] badFragment = compiler.compile("bad-clouds.fsh",
+                fragment.replace("binding = 1", "binding = 2"), ShaderCompiler.Stage.FRAGMENT);
+        assertThrows(ShaderCompilationException.class, () ->
+                SpirvContract.validateClouds(goodVertex, badFragment));
         assertEquals(0, ShadercCompiler.liveNativeHandles());
     }
 

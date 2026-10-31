@@ -14,6 +14,7 @@ TEMPLATES = ROOT / "samples/templates"
 DEFAULT_OUT = ROOT / "dist"
 FIXED_TIMESTAMP = (2020, 1, 1, 0, 0, 0)
 TERRAIN_ROOT = "shaders/basic/terrain/"
+CLOUD_ROOT = "shaders/basic/clouds/"
 
 
 def replace_once(source: str, anchor: str, replacement: str) -> str:
@@ -115,6 +116,24 @@ def build_definitions() -> dict[str, dict[str, bytes]]:
         "Native compilation is not Android GPU rendering validation.\n"
     ).encode("utf-8")
     definitions["PrismaNative-Daylight-v0.4.zip"] = daylight
+    # New independent Vulkan cloud pipeline. This pack is for testing the
+    # terrain+clouds engine path; it is not a replacement for a sky render pass.
+    cloud = pack_entries(
+        "Cloudscape Native",
+        "Original Android native terrain + separate cloud Vulkan shader pipeline",
+        vsh, fsh)
+    cloud[TERRAIN_ROOT + "prisma/daylight_lighting.glsl"] = (
+        TEMPLATES / "daylight_lighting.glsl").read_bytes()
+    for stage in ("clouds.vsh", "clouds.fsh"):
+        cloud[CLOUD_ROOT + stage] = (TEMPLATES / stage).read_bytes()
+    cloud["README.txt"] = (
+        "PrismaNative Cloudscape v0.5 / terrain + cloud render families.\n"
+        "Requires PrismaNative multi-pipeline engine build, not v0.4.\n"
+        "No render graph, directional shadow casting, sky background replacement,\n"
+        "or water-specific material rendering is implemented here.\n"
+        "Original native GLSL, no desktop shader translation.\n"
+    ).encode("utf-8")
+    definitions["PrismaNative-Cloudscape-v0.5.zip"] = cloud
     return definitions
 
 

@@ -129,6 +129,10 @@ public final class VulkanModAbi {
                 "init()V", stat,
                 "destroyPipelines()V", stat,
                 "getTerrainShader(Lnet/vulkanmod/render/vertex/TerrainRenderType;)Lnet/vulkanmod/vulkan/shader/GraphicsPipeline;", stat));
+        classes.put("net/vulkanmod/render/sky/CloudRenderer", Map.of(
+                "renderClouds(FIDDDJF)V", pub));
+        classes.put("net/vulkanmod/render/VBO", Map.of(
+                "bind(Lnet/vulkanmod/vulkan/shader/GraphicsPipeline;)V", pub));
         classes.put("net/vulkanmod/render/shader/ShaderLoadUtil", Map.of(
                 "loadShader(Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)Ljava/lang/String;", stat));
         classes.put("net/vulkanmod/vulkan/shader/Pipeline$Builder", Map.of(

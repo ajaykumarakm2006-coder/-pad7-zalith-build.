@@ -1,3 +1,48 @@
+# PrismaNative 0.5.0-alpha — Android native terrain + cloud pipelines
+
+This is an experimental **renderer feature build**, not a desktop shader
+compatibility layer and not a finished PC-equivalent shader engine.
+
+**New implementation beyond v0.4:** 
+
+- Native pack ZIP format 1 now optionally includes a complete **cloud vertex +
+  fragment pair** in `shaders/basic/clouds/clouds.vsh` and `clouds.fsh`.
+  Old terrain-only packs remain valid and leave VulkanMod's clouds untouched.
+- A second independent SPIR-V contract verifies VulkanMod's
+  `POSITION_COLOR` cloud vertex format and two UBO layouts. Invalid cloud
+  shaders reject the entire new generation before any pipeline activation.
+- Cloud SPIR-V gets its own isolated cache namespace and real shaderc tests.
+- The engine builds a second GraphicsPipeline using VulkanMod's stock
+  `basic/clouds/clouds.json` UBO descriptors; this does **not** replace the
+  main render pass or its images.
+- A narrow CloudRenderer VBO.bind hook chooses the native cloud pipeline
+  **after** VulkanMod configures cloud blend/depth/cull state. Failed preflight
+  switches back to stock, disabling both custom pipelines as one generation.
+- Existing rollback, interrupted-activation journal, frame-delayed Vulkan
+  resource retirement and in-game pack selection remain.
+
+The new `PrismaNative-Cloudscape-v0.5.zip` exercises *actual independent
+terrain+cloud stages*, and is not merely a tint file for terrain. It changes
+Minecraft's **cloud geometry** appearance, not the sky background.
+
+**NOT YET IMPLEMENTED:** whole-sky background shaders, sun shadow-map draw
+pass/receiver, water-specific materials/refraction/reflections, or a multi-pass
+postprocessing render graph. These need GPU resource/pass integration and
+probably a material identity channel. Do not represent this engine as already
+supporting those effects.
+
+### Live testing
+
+Use a separate Minecraft 1.21.11 Fabric profile, exactly one supported
+SurfaceRecovery or official VulkanMod renderer JAR, and one PrismaNative JAR.
+Copy the Cloudscape ZIP to `shaderpacks/` without extracting. Select it in
+Options → PrismaNative → Apply/Reload, then enter a world with clouds enabled.
+Verify terrain + cloud visuals, distance fade, render mode FAST/FANCY, world
+reload and orientation changes. A working v0.4 shader does not prove this new
+cloud path works on Android: no live Adreno GPU acceptance claim is made.
+
+---
+
 ## Pad7 SurfaceRecovery compatibility variant (separate test build)
 
 This branch retains PrismaNative v0.4's native terrain engine unchanged except for the renderer binary-certification allowlist. It adds **exact hash + Java bytecode signature** acceptance for three independently inspected Pad7 SurfaceRecovery VulkanMod JARs:
