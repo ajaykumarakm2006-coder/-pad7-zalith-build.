@@ -16,6 +16,7 @@ public final class TerrainMaterialBits {
     public static final int LAVA = 2;
     public static final int EMISSIVE = 3;
     public static final int MASK = 0xF;
+    public static final int SHADOW_MASK = 0xF << 16; // compressed bits 8..11
 
     private TerrainMaterialBits() {}
 
@@ -25,6 +26,15 @@ public final class TerrainMaterialBits {
             throw new IllegalArgumentException("Unsupported material ID: " + material);
         }
         return (light & ~MASK) | material;
+    }
+
+    /** Four bits of fixed-direction contact-shadow visibility, 15=bright. */
+    public static int encodeShadow(int light, int visibility) {
+        if (visibility < 0 || visibility > 15) throw new IllegalArgumentException("visibility must be 0..15");
+        return (light & ~SHADOW_MASK) | (visibility << 16);
+    }
+    public static int shadowFromCompressed(int compressedLight) {
+        return (compressedLight >>> 8) & 0xF;
     }
 
     /** Reproduce official CompressedVertexBuilder's storage transform. */

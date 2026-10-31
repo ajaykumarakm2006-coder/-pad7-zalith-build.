@@ -37,6 +37,7 @@ public final class EngineRuntime {
     private static volatile String activePack = "Stock VulkanMod";
     private static volatile long cloudBindSelections;
     private static boolean firstCloudBindReported;
+    private static volatile boolean contactShadowPackReady;
 
     private record Generation(EngineSettings settings, String hash,
                               GraphicsPipeline pipeline, GraphicsPipeline clouds, boolean cached) {}
@@ -97,6 +98,7 @@ public final class EngineRuntime {
         if (requested == null) return;
         if (!requested.enabled()) {
             SESSION.disable();
+            contactShadowPackReady = false;
             activePack = "Stock VulkanMod";
             settings = requested;
             saveSettings(requested);
@@ -177,6 +179,10 @@ public final class EngineRuntime {
             firstCloudBindReported = false;
             cloudBindSelections = 0;
             settings = selected.settings();
+            var activeSource = NativePackLoader.load(gameDir, settings.pack());
+            contactShadowPackReady = activeSource.pack().isPresent()
+                    && activeSource.pack().orElseThrow().includes()
+                        .containsKey("shaders/basic/terrain/prisma/contact_shadow.glsl");
             activePack = settings.pack();
             saveSettings(settings);
             status = "Active native terrain" + (selected.clouds() != null ? " + clouds: " : ": ")
@@ -210,6 +216,7 @@ public final class EngineRuntime {
             return active.clouds();
         } catch (RuntimeException | LinkageError failure) {
             SESSION.disable();
+            contactShadowPackReady = false;
             activePack = "Stock VulkanMod";
             status = "Cloud pipeline rejected; disabled native pack: " + concise(failure);
             clearJournal();
@@ -231,6 +238,7 @@ public final class EngineRuntime {
         VulkanModBackend.destroyAllNow();
         ready = false;
         usedThisFrame = false;
+        contactShadowPackReady = false;
         cloudBindSelections = 0;
         firstCloudBindReported = false;
         activePack = "Stock VulkanMod";
@@ -274,6 +282,7 @@ public final class EngineRuntime {
         return text.length() > 2000 ? text.substring(0, 2000) : text;
     }
 
+    public static boolean contactShadowsEnabled() { return contactShadowPackReady; }
     public static String status() { return status; }
     public static String activePack() { return activePack; }
     public static EngineSettings configured() { initializeIfNeeded(); return settings; }

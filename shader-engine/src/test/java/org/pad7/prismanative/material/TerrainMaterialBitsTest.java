@@ -31,6 +31,28 @@ class TerrainMaterialBitsTest {
         assertThrows(IllegalArgumentException.class, () -> TerrainMaterialBits.encode(light, -1));
     }
 
+    @Test void shadowChannelLeavesMinecraftLightAndMaterialUnchanged() {
+        for (int visibility = 0; visibility <= 15; visibility++) {
+            for (int sky = 0; sky < 16; sky++) {
+                for (int block = 0; block < 16; block++) {
+                    int light = (sky << 20) | (block << 4);
+                    int tagged = TerrainMaterialBits.encodeShadow(
+                        TerrainMaterialBits.encode(light, TerrainMaterialBits.WATER), visibility);
+                    int result = TerrainMaterialBits.compressLight(tagged);
+                    assertEquals(visibility, TerrainMaterialBits.shadowFromCompressed(result));
+                    assertEquals(TerrainMaterialBits.WATER,
+                        TerrainMaterialBits.materialFromCompressed(result));
+                    assertEquals(sky, TerrainMaterialBits.lightMapX(result));
+                    assertEquals(block, TerrainMaterialBits.lightMapY(result));
+                }
+            }
+        }
+        assertThrows(IllegalArgumentException.class,
+            () -> TerrainMaterialBits.encodeShadow(0, -1));
+        assertThrows(IllegalArgumentException.class,
+            () -> TerrainMaterialBits.encodeShadow(0, 16));
+    }
+
     @Test void canClearStaleMaterialBits() {
         int marked = TerrainMaterialBits.encode(0x00F000F0, TerrainMaterialBits.WATER);
         assertEquals(TerrainMaterialBits.NONE,

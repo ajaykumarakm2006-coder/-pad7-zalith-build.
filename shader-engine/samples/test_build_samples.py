@@ -14,7 +14,7 @@ class SamplePackTests(unittest.TestCase):
             a = build_samples.build(Path(first))
             b = build_samples.build(Path(second))
             self.assertEqual([p.name for p in a], [p.name for p in b])
-            self.assertEqual(6, len(a))
+            self.assertEqual(7, len(a))
             for left, right in zip(a, b):
                 self.assertEqual(hashlib.sha256(left.read_bytes()).digest(),
                                  hashlib.sha256(right.read_bytes()).digest())
@@ -77,6 +77,17 @@ class SamplePackTests(unittest.TestCase):
         assert build_samples.CLOUD_ROOT + "clouds.fsh" in entries
         assert "prisma/material_water.glsl" in str(entries.keys())
         assert "sample_lightmap2" in v
+
+    def test_m4_contains_independent_real_sky_source_and_contact_shadow(self):
+        e = build_samples.build_definitions()["PrismaNative-Atmosphere-Contact-M4.zip"]
+        self.assertIn("shaders/basic/sky/atmosphere.glsl", e)
+        self.assertIn("shaders/basic/terrain/prisma/contact_shadow.glsl", e)
+        vs = e[build_samples.TERRAIN_ROOT + "terrain.vsh"].decode()
+        fs = e[build_samples.TERRAIN_ROOT + "terrain.fsh"].decode()
+        self.assertIn("prismaContactVisibility", vs)
+        self.assertIn("prismaApplyContactShadow", fs)
+        self.assertIn("prismaShadeMaterial", fs)
+        self.assertIn("requires restart", e["README.txt"].decode().lower())
 
     def test_each_archive_is_native_and_has_notices(self):
         with tempfile.TemporaryDirectory() as directory:

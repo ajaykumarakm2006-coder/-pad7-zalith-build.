@@ -143,6 +143,10 @@ public final class VulkanModAbi {
                 "bufferQuad(Lnet/vulkanmod/render/vertex/TerrainBuilder;Lorg/joml/Vector3f;Lnet/vulkanmod/render/model/quad/ModelQuadView;Lnet/vulkanmod/render/chunk/build/light/data/QuadLightData;)V", pub));
         classes.put("net/vulkanmod/render/vertex/TerrainBufferBuilder", Map.of(
                 "vertex(FFFIFFII)V", pub));
+        // Native sky-disc shader-source hook on the actual VulkanMod compiler.
+        classes.put("net/vulkanmod/render/engine/VkGpuDevice", Map.of(
+                "getCachedShaderSrc(Lnet/minecraft/class_2960;Lcom/mojang/blaze3d/shaders/ShaderType;Lnet/minecraft/class_10149;Lnet/minecraft/class_12289;)Ljava/lang/String;",
+                Opcodes.ACC_PROTECTED));
         classes.put("net/vulkanmod/render/shader/ShaderLoadUtil", Map.of(
                 "loadShader(Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)Ljava/lang/String;", stat));
         classes.put("net/vulkanmod/vulkan/shader/Pipeline$Builder", Map.of(

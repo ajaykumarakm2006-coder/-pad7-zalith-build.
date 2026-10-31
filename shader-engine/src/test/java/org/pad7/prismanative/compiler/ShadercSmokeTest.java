@@ -104,7 +104,7 @@ class ShadercSmokeTest {
                 count++;
             }
         }
-        assertTrue(count >= 5, "Generate all legacy/identity/daylight/cloudscape packs before the smoke task");
+        assertTrue(count >= 7, "Generate all seven legacy + M4 native packs before the smoke task");
         assertEquals(0, ShadercCompiler.liveNativeHandles());
     }
 

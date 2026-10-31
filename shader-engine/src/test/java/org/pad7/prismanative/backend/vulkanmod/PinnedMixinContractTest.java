@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Verify injection targets against the actual hash-pinned binary, without initializing it. */
 class PinnedMixinContractTest {
     private static final List<String> MIXINS = List.of(
-            "PipelineManagerMixin", "CloudRendererMixin", "FluidMaterialMixin",
+            "PipelineManagerMixin", "CloudRendererMixin", "SkySourceMixin", "FluidMaterialMixin",
             "BlockMaterialMixin", "RendererLifecycleMixin", "PipelineConstructionMixin",
             "DescriptorSetsConstructionMixin", "GraphicsPipelineAllocationMixin");
 

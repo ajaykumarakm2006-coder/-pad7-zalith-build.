@@ -7,6 +7,9 @@ import net.vulkanmod.render.model.quad.ModelQuadView;
 import net.vulkanmod.render.chunk.build.light.data.QuadLightData;
 import org.joml.Vector3f;
 import org.pad7.prismanative.material.TerrainMaterialBits;
+import org.pad7.prismanative.shadow.ContactShadowSampler;
+import org.pad7.prismanative.engine.EngineRuntime;
+import net.vulkanmod.render.chunk.build.frapi.render.AbstractBlockRenderContext;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -16,7 +19,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Tag light-emitting block geometry without modifying world/game logic. */
 @Mixin(targets = "net.vulkanmod.render.chunk.build.renderer.BlockRenderer", remap = false)
-public abstract class BlockMaterialMixin {
+public abstract class BlockMaterialMixin extends AbstractBlockRenderContext {
+    protected BlockMaterialMixin() { super(); }
+    @Unique private int prismaNative$shadowVisibility = 15;
     @Unique private int prismaNative$material = TerrainMaterialBits.NONE;
 
     @Inject(method = "renderBlock",
@@ -25,6 +30,9 @@ public abstract class BlockMaterialMixin {
                                                 Vector3f offset, CallbackInfo callback) {
         prismaNative$material = state.getLightEmission() > 0
                 ? TerrainMaterialBits.EMISSIVE : TerrainMaterialBits.NONE;
+        // Only raycast during opt-in M4 chunk rebuilds; never each frame.
+        prismaNative$shadowVisibility = EngineRuntime.contactShadowsEnabled()
+                ? ContactShadowSampler.sample(renderRegion, pos) : 15;
     }
 
     @ModifyArg(
@@ -33,6 +41,8 @@ public abstract class BlockMaterialMixin {
                     target = "Lnet/vulkanmod/render/vertex/TerrainBufferBuilder;vertex(FFFIFFII)V"),
             index = 6, remap = false)
     private int prismaNative$tagBlockLight(int light) {
-        return TerrainMaterialBits.encode(light, prismaNative$material);
+        return TerrainMaterialBits.encodeShadow(
+                TerrainMaterialBits.encode(light, prismaNative$material),
+                prismaNative$shadowVisibility);
     }
 }

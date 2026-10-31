@@ -6,6 +6,7 @@
   "client": [
     "PipelineManagerMixin",
     "CloudRendererMixin",
+    "SkySourceMixin",
     "FluidMaterialMixin",
     "BlockMaterialMixin",
     "RendererLifecycleMixin",

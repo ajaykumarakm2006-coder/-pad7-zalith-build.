@@ -15,6 +15,7 @@ DEFAULT_OUT = ROOT / "dist"
 FIXED_TIMESTAMP = (2020, 1, 1, 0, 0, 0)
 TERRAIN_ROOT = "shaders/basic/terrain/"
 CLOUD_ROOT = "shaders/basic/clouds/"
+SKY_ROOT = "shaders/basic/sky/"
 
 
 def replace_once(source: str, anchor: str, replacement: str) -> str:
@@ -106,6 +107,33 @@ layout (location = 8) in flat float prismaAnimationTime;""")
     return vertex, fragment
 
 
+def contact_shadow_sources(vertex: str, fragment: str) -> tuple[str, str]:
+    # Extend existing material shader with a separate interpolated 4-bit
+    # CPU contact-occlusion channel stored in compressed vertex light.
+    vertex, fragment = material_sources(vertex, fragment)
+    vertex = replace_once(vertex,
+        "layout (location = 8) out flat float prismaAnimationTime;",
+        """layout (location = 8) out flat float prismaAnimationTime;
+layout (location = 9) out flat float prismaContactVisibility;""")
+    fragment = replace_once(fragment,
+        "layout (location = 8) in flat float prismaAnimationTime;",
+        """layout (location = 8) in flat float prismaAnimationTime;
+layout (location = 9) in flat float prismaContactVisibility;""")
+    vertex = replace_once(vertex,
+        "    prismaMaterialId = uint(Position.a) & 15u;",
+        """    prismaMaterialId = uint(Position.a) & 15u;
+    prismaContactVisibility = float((uint(Position.a) >> 8) & 15u) / 15.0;""")
+    fragment = replace_once(fragment,
+        '#include "prisma/material_water.glsl"',
+        '#include "prisma/material_water.glsl"\n#include "prisma/contact_shadow.glsl"')
+    fragment = replace_once(fragment,
+        """                                prismaAnimationTime);""",
+        """                                prismaAnimationTime);
+    color.rgb = prismaApplyContactShadow(color.rgb, prismaBlockSkyLight.y,
+                                        prismaContactVisibility);""")
+    return vertex, fragment
+
+
 def pack_entries(name: str, description: str, vertex: str,
                  fragment: str) -> dict[str, bytes]:
     manifest = ("format=1\ntarget=vulkanmod-terrain\n"
@@ -190,6 +218,28 @@ def build_definitions() -> dict[str, dict[str, bytes]]:
         "Android GPU rendering must be tested separately.\n"
     ).encode("utf-8")
     definitions["PrismaNative-MaterialWater-M3.zip"] = material
+    m4v, m4f = contact_shadow_sources(vertex, fragment)
+    m4 = pack_entries(
+        "PrismaNative M4 Atmosphere + Contact",
+        "Tagged water and block effects, real sky-disc gradient, short-range fixed-direction block contact shadows",
+        m4v, m4f)
+    for stage in ("daylight_lighting.glsl", "material_water.glsl", "contact_shadow.glsl"):
+        m4[TERRAIN_ROOT + "prisma/" + stage] = (TEMPLATES / stage).read_bytes()
+    for stage in ("clouds.vsh", "clouds.fsh"):
+        m4[CLOUD_ROOT + stage] = (TEMPLATES / stage).read_bytes()
+    m4[SKY_ROOT + "atmosphere.glsl"] = (TEMPLATES / "atmosphere.glsl").read_bytes()
+    m4["README.txt"] = (
+        "PrismaNative M4 mobile Vulkan world-effects prototype.\n"
+        "Opt-in atmospheric sky replaces the stock sky-disc shader source\n"
+        "through the existing VulkanMod sky renderer. Requires restart after\n"
+        "changing this shader pack because Minecraft caches its sky pipeline.\n"
+        "Shadow is short-range fixed-direction CPU voxel contact occlusion\n"
+        "encoded in spare lightmap bits, not a GPU sun shadow-depth map.\n"
+        "Water gets analytical ripples/sky tinted Fresnel, not true scene reflection.\n"
+        "No moving sun shadows, offscreen depth atlas, fluid gameplay changes.\n"
+        "Unknown shaders fail closed and preserve the original rendering.\n"
+    ).encode("utf-8")
+    definitions["PrismaNative-Atmosphere-Contact-M4.zip"] = m4
     return definitions
 
 

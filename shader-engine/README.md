@@ -1,3 +1,45 @@
+# PrismaNative 0.7.0-alpha — M4 sky and local block-occlusion shadows
+
+This **experimental build** adds a real Minecraft sky-disc shader variant and
+a short-range block-occlusion visibility channel for terrain. It is *not* the
+finished dynamic sun shadow-map renderer.
+
+### Engine changes, not just presets
+- SkySourceMixin intercepts exactly `core/sky` during VulkanMod's SPIR-V
+  compilation. It keeps Minecraft's vertex format, normal projection,
+  original fog calculation, render pass and blending, but adds direction
+  interpolation and pack-provided atmospheric color grading from
+  `shaders/basic/sky/atmosphere.glsl`. Original GPU shader source remains
+  untouched if the pack is disabled, invalid or the renderer hash is unknown.
+  Since the stock sky pipeline is cached, a **Minecraft restart after
+  selecting the M4 pack** is required for this sky shader to take effect.
+- ContactShadowSampler samples up to six opaque blocks toward a fixed sun
+  direction **when terrain chunks are rebuilt**, gated behind the opt-in
+  `prisma/contact_shadow.glsl` include. It encodes 4-bit visibility into
+  previously-unused bits 16..19 of the vanilla packed light integer, which
+  compress to bits 8..11 of the 16-bit vertex payload. **No vertex-stride
+  change** and no change to either 4-bit Minecraft light coordinate.
+- The M4 terrain shader reads that visibility value, darkening skylit surfaces
+  behind nearby blocks. This can make local overhangs cast darker areas, but
+  the direction is static until future development: **not moving shadows,
+  no shadow map, no shadow atlas and no offscreen caster pass**. Chunk
+  rebuilds are required to refresh the effect; do not call it true dynamic
+  shadow mapping.
+- Retains M3 water ripples, lava/emissive shading and M2 cloud shaders,
+  without changing Minecraft fluid gameplay or render resolution.
+
+### Still required for the original vision
+GPU light-space depth pass + persistent texture/descriptors, caster geometry
+and sun/view matrices for time-dependent distant shadows; sky exposure and
+weather calibration; depth-refraction and genuine scene water reflection;
+actual GPU tests on the Pad7. None is claimed implemented by this branch.
+
+The sky-gradient source must be compiled in VulkanMod at startup, so apply
+the M4 pack, exit Minecraft and relaunch to test it. Use a separate Fabric
+1.21.11 profile and preserve all existing renderer/engine JARs.
+
+---
+
 # PrismaNative 0.6.0-alpha — Tagged water, lava and emissive materials
 
 This is a **distinct experimental engine build**, based on M2's native
