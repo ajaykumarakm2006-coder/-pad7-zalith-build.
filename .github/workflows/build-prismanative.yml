@@ -47,7 +47,31 @@ jobs:
             shader-engine/README.md
             shader-engine/THIRD_PARTY_NOTICES.md
             shader-engine/build/reports/tests/test/**
+            shader-engine/build/test-results/test/*.xml
             shader-engine/build/native-smoke/**
             shader-engine/build/spirv-validation.json
           if-no-files-found: error
           retention-days: 30
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/prismanative-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: PrismaNativeEngine-0.4.0-alpha
+          path: shader-engine
+      - name: Package tested JAR, packs and evidence
+        run: python3 shader-engine/tools/package_release.py --commit "$GITHUB_SHA" --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+      - name: Publish experimental prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" shader-engine/build/release/* \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "PrismaNative 0.4.0-alpha — Native terrain engine" \
+            --notes-file shader-engine/RELEASE_NOTES.md --prerelease --latest=false
