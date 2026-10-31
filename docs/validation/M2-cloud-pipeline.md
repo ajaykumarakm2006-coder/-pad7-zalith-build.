@@ -31,3 +31,9 @@ In-game results on the Pad 7 must be reported separately.
 The engine only writes to its own `config/prismanative` files.
 No original or modified VulkanMod binary is edited. SurfaceRecovery allowlist
 remains exact-hash and the ABI gate checks relevant cloud method signatures.
+
+## Instrumentation
+The native cloud VBO-bind hook records `cloudVboBindSelections` in
+`config/prismanative/environment-report.json` and reports its first
+successful pipeline selection in the game menu. No screenshots or Vulkan
+GPU validation are implied by the marker.

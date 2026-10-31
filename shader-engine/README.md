@@ -25,6 +25,15 @@ The new `PrismaNative-Cloudscape-v0.5.zip` exercises *actual independent
 terrain+cloud stages*, and is not merely a tint file for terrain. It changes
 Minecraft's **cloud geometry** appearance, not the sky background.
 
+### In-game debug signal
+
+After a successful cloud VBO hook selection, the PrismaNative Options screen
+reports `Native cloud shader selected at cloud VBO bind` and
+`config/prismanative/environment-report.json` gets
+`cloudVboBindSelections > 0`. This proves the engine selected a custom cloud
+pipeline at a renderer binding point, **not** that a GPU frame rendered
+correctly or that the driver stayed stable.
+
 **NOT YET IMPLEMENTED:** whole-sky background shaders, sun shadow-map draw
 pass/receiver, water-specific materials/refraction/reflections, or a multi-pass
 postprocessing render graph. These need GPU resource/pass integration and

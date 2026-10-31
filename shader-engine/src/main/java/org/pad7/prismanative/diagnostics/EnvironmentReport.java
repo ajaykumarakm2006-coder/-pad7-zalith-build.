@@ -14,6 +14,11 @@ public final class EnvironmentReport {
     private EnvironmentReport() {}
 
     public static void write(Path gameDir, String state, String selectedPack, int pipelines) {
+        write(gameDir, state, selectedPack, pipelines, 0L);
+    }
+
+    public static void write(Path gameDir, String state, String selectedPack, int pipelines,
+                             long cloudBindSelections) {
         JsonObject report = new JsonObject();
         report.addProperty("schema", 1);
         report.addProperty("engine", "PrismaNative native terrain 0.4");
@@ -27,6 +32,7 @@ public final class EnvironmentReport {
         report.addProperty("state", state);
         report.addProperty("selectedPack", selectedPack);
         report.addProperty("livePrismaPipelines", pipelines);
+        report.addProperty("cloudVboBindSelections", cloudBindSelections);
         report.addProperty("gpuRenderingValidation", "not_run_by_this_report");
         Path directory = gameDir.resolve("config/prismanative");
         try {

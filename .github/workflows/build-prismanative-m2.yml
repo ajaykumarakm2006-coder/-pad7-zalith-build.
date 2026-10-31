@@ -39,7 +39,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: PrismaNativeEngine-Pad7-SurfaceCompat
+          name: PrismaNativeEngine-0.5.0-alpha-Pad7-Clouds
           path: |
             shader-engine/build/libs/PrismaNativeEngine-0.5.0-alpha-pad7-clouds1.jar
             shader-engine/dist/*.zip

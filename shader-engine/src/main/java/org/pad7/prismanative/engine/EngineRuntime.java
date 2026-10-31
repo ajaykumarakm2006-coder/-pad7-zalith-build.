@@ -35,6 +35,8 @@ public final class EngineRuntime {
     private static int submittedFrames;
     private static volatile String status = "Waiting for VulkanMod";
     private static volatile String activePack = "Stock VulkanMod";
+    private static volatile long cloudBindSelections;
+    private static boolean firstCloudBindReported;
 
     private record Generation(EngineSettings settings, String hash,
                               GraphicsPipeline pipeline, GraphicsPipeline clouds, boolean cached) {}
@@ -172,6 +174,8 @@ public final class EngineRuntime {
         }
         usedThisFrame = true;
         if (selected != previous) {
+            firstCloudBindReported = false;
+            cloudBindSelections = 0;
             settings = selected.settings();
             activePack = settings.pack();
             saveSettings(settings);
@@ -194,6 +198,14 @@ public final class EngineRuntime {
         if (active == null || active.clouds() == null) return stock;
         try {
             VulkanModBackend.preflight(active.clouds());
+            cloudBindSelections++;
+            if (!firstCloudBindReported) {
+                firstCloudBindReported = true;
+                status = "Native cloud shader selected at cloud VBO bind: " + activePack
+                        + " (image correctness still unverified)";
+                LOG.log(System.Logger.Level.INFO, status);
+                writeReport();
+            }
             usedThisFrame = true;
             return active.clouds();
         } catch (RuntimeException | LinkageError failure) {
@@ -219,6 +231,8 @@ public final class EngineRuntime {
         VulkanModBackend.destroyAllNow();
         ready = false;
         usedThisFrame = false;
+        cloudBindSelections = 0;
+        firstCloudBindReported = false;
         activePack = "Stock VulkanMod";
     }
 
@@ -250,7 +264,8 @@ public final class EngineRuntime {
     }
 
     private static void writeReport() {
-        if (gameDir != null) EnvironmentReport.write(gameDir, status, activePack, ready ? VulkanModBackend.livePipelineCount() : 0);
+        if (gameDir != null) EnvironmentReport.write(gameDir, status, activePack,
+                ready ? VulkanModBackend.livePipelineCount() : 0, cloudBindSelections);
     }
 
     private static String concise(Throwable error) {
