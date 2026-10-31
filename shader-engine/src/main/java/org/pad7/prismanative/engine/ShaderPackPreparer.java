@@ -11,45 +11,62 @@ import java.util.Objects;
 import java.util.function.Function;
 
 /**
- * Entire CPU-side shader loading, GLSL include expansion, shaderc compilation,
- * SPIR-V contract validation and disk cache are done independently of the
- * Vulkan renderer thread. GPU pipelines are deliberately NOT created here.
+ * Purely CPU-side shader file loading/expansion and shaderc SPIR-V compilation.
+ * Terrain and clouds have independent programs, so workers may compile both
+ * concurrently. This class never initializes any Vulkan GPU handles.
  */
 public final class ShaderPackPreparer {
+    public record Sources(NativePack pack, String terrainVertex, String terrainFragment,
+                          String cloudVertex, String cloudFragment) {
+        public Sources { Objects.requireNonNull(pack); }
+    }
     public record Prepared(NativePack pack, CompiledProgramCache.Program terrain,
                            CompiledProgramCache.Program clouds, boolean cached) {
-        public Prepared {
-            Objects.requireNonNull(pack);
-            Objects.requireNonNull(terrain);
-        }
+        public Prepared { Objects.requireNonNull(pack); Objects.requireNonNull(terrain); }
     }
 
     private ShaderPackPreparer() {}
 
-    public static Prepared prepare(Path gameDir, String filename,
-                                   Function<String, String> backendInclude) throws IOException {
+    public static Sources loadSources(Path gameDir, String filename,
+                                      Function<String, String> backendInclude) throws IOException {
         var loaded = NativePackLoader.load(gameDir, filename);
-        if (loaded.pack().isEmpty())
-            throw new IOException(loaded.message());
+        if (loaded.pack().isEmpty()) throw new IOException(loaded.message());
         NativePack pack = loaded.pack().orElseThrow();
-        ShadercCompiler compiler = new ShadercCompiler();
-        CompiledProgramCache cache = new CompiledProgramCache(gameDir);
-
         String vertex = IncludeResolver.expand("shaders/basic/terrain/terrain.vsh",
                 pack.vertexSource(), pack.includes(), backendInclude);
         String fragment = IncludeResolver.expand("shaders/basic/terrain/terrain.fsh",
                 pack.fragmentSource(), pack.includes(), backendInclude);
-        var terrain = cache.compile(vertex, fragment, compiler);
-        CompiledProgramCache.Program clouds = null;
-        boolean cached = terrain.cached();
+        String cloudVertex = null, cloudFragment = null;
         if (pack.hasClouds()) {
-            String cloudVertex = IncludeResolver.expand("shaders/basic/clouds/clouds.vsh",
+            cloudVertex = IncludeResolver.expand("shaders/basic/clouds/clouds.vsh",
                     pack.cloudVertexSource(), pack.includes(), backendInclude);
-            String cloudFragment = IncludeResolver.expand("shaders/basic/clouds/clouds.fsh",
+            cloudFragment = IncludeResolver.expand("shaders/basic/clouds/clouds.fsh",
                     pack.cloudFragmentSource(), pack.includes(), backendInclude);
-            clouds = cache.compileClouds(cloudVertex, cloudFragment, compiler);
-            cached &= clouds.cached();
         }
-        return new Prepared(pack, terrain, clouds, cached);
+        return new Sources(pack, vertex, fragment, cloudVertex, cloudFragment);
+    }
+
+    public static CompiledProgramCache.Program compileTerrain(Path gameDir, Sources sources) {
+        return new CompiledProgramCache(gameDir).compile(sources.terrainVertex(),
+                sources.terrainFragment(), new ShadercCompiler());
+    }
+
+    public static CompiledProgramCache.Program compileClouds(Path gameDir, Sources sources) {
+        if (sources.cloudVertex() == null) return null;
+        return new CompiledProgramCache(gameDir).compileClouds(sources.cloudVertex(),
+                sources.cloudFragment(), new ShadercCompiler());
+    }
+
+    public static Prepared combine(Sources sources, CompiledProgramCache.Program terrain,
+                                   CompiledProgramCache.Program clouds) {
+        boolean cached = terrain.cached() && (clouds == null || clouds.cached());
+        return new Prepared(sources.pack(), terrain, clouds, cached);
+    }
+
+    /** Synchronous fallback for tests or nonrender-thread utilities. */
+    public static Prepared prepare(Path gameDir, String filename,
+                                   Function<String, String> backendInclude) throws IOException {
+        Sources sources = loadSources(gameDir, filename, backendInclude);
+        return combine(sources, compileTerrain(gameDir, sources), compileClouds(gameDir, sources));
     }
 }

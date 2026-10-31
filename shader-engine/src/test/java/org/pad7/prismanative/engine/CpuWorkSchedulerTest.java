@@ -55,6 +55,31 @@ class CpuWorkSchedulerTest {
         }
     }
 
+    @Test void independentCpuJobsActuallyExecuteInParallel() throws Exception {
+        try (CpuWorkScheduler workers = new CpuWorkScheduler(8, 2, 4)) {
+            CountDownLatch bothStarted = new CountDownLatch(2);
+            CountDownLatch release = new CountDownLatch(1);
+            var first = workers.submit(() -> {
+                bothStarted.countDown();
+                release.await(5, TimeUnit.SECONDS);
+                return "terrain";
+            });
+            var second = workers.submit(() -> {
+                bothStarted.countDown();
+                release.await(5, TimeUnit.SECONDS);
+                return "clouds";
+            });
+            try {
+                assertTrue(bothStarted.await(5, TimeUnit.SECONDS),
+                        "Both CPU jobs must start before either is released");
+            } finally {
+                release.countDown();
+            }
+            assertEquals("terrain", first.join());
+            assertEquals("clouds", second.join());
+        }
+    }
+
     @Test void noOversubscriptionOnTinyDevices() {
         try (CpuWorkScheduler workers = new CpuWorkScheduler(1, 4, 4)) {
             assertEquals(1, workers.snapshot().workers());

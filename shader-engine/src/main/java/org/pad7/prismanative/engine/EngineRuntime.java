@@ -99,8 +99,19 @@ public final class EngineRuntime {
         if (current != null && current.selection().equals(selection)) return;
         if (current != null) current.future().cancel(false);
         if (cpuWorkers == null) cpuWorkers = CpuWorkScheduler.forDevice();
-        CompletableFuture<ShaderPackPreparer.Prepared> future = cpuWorkers.submit(
-                () -> ShaderPackPreparer.prepare(gameDir, selection.pack(), EngineRuntime::backendInclude));
+        CpuWorkScheduler workers = cpuWorkers;
+        // Source ZIP parsing is one job, but terrain and clouds are independently
+        // compiled by separate bounded workers once the immutable sources exist.
+        CompletableFuture<ShaderPackPreparer.Sources> sources = workers.submit(
+                () -> ShaderPackPreparer.loadSources(gameDir, selection.pack(), EngineRuntime::backendInclude));
+        CompletableFuture<CompiledProgramCache.Program> terrain = sources.thenCompose(src ->
+                workers.submit(() -> ShaderPackPreparer.compileTerrain(gameDir, src)));
+        CompletableFuture<CompiledProgramCache.Program> clouds = sources.thenCompose(src ->
+                src.cloudVertex() == null
+                        ? CompletableFuture.completedFuture(null)
+                        : workers.submit(() -> ShaderPackPreparer.compileClouds(gameDir, src)));
+        CompletableFuture<ShaderPackPreparer.Prepared> future = terrain.thenCombine(clouds,
+                (t, c) -> ShaderPackPreparer.combine(sources.join(), t, c));
         preparation = new PendingPreparation(selection, future);
     }
 
