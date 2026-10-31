@@ -34,6 +34,10 @@ public abstract class FluidMaterialMixin {
                     target = "Lnet/vulkanmod/render/vertex/TerrainBufferBuilder;vertex(FFFIFFII)V"),
             index = 6, remap = false)
     private int prismaNative$tagFluidLight(int light) {
-        return TerrainMaterialBits.encode(light, prismaNative$material);
+        // Fluid quads do not run the block contact-shadow ray sampler.
+        // Mark them fully lit; otherwise the reserved high bits would be zero
+        // and the M4 shader would incorrectly shade every water surface.
+        return TerrainMaterialBits.encodeShadow(
+                TerrainMaterialBits.encode(light, prismaNative$material), 15);
     }
 }
