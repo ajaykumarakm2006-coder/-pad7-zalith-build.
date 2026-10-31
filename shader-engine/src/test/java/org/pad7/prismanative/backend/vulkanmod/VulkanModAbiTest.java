@@ -42,12 +42,26 @@ class VulkanModAbiTest {
         var result = VulkanModAbi.inspect(jar);
         assertFalse(result.supported());
         assertEquals(64, result.artifactHash().length());
-        assertTrue(result.reason().contains("Uncertified"));
+        assertTrue(result.reason().contains("Unrecognized"));
     }
 
     @Test void rejectsDirectoriesAndMissingArtifacts() {
         assertFalse(VulkanModAbi.inspect(temporary).supported());
         assertFalse(VulkanModAbi.inspect(temporary.resolve("missing.jar")).supported());
+    }
+
+    @Test void listsOnlyExactReviewedSurfaceRecoveryVariants() {
+        assertEquals(4, VulkanModAbi.TRUSTED_JARS.size());
+        assertEquals("Official Endiq VulkanMod Android Vul 0.6.8",
+                VulkanModAbi.TRUSTED_JARS.get(VulkanModAbi.RELEASE_SHA256));
+        assertTrue(VulkanModAbi.TRUSTED_JARS.containsKey(
+                "9762ef533da4f795084b29d178ad6ba5d45c3866848787621b43b73766d62738"));
+        assertTrue(VulkanModAbi.TRUSTED_JARS.containsKey(
+                "297b4eb7d5ed3b6cc10befd09f37380272a883e6d15824da89333d126aa20bb4"));
+        assertTrue(VulkanModAbi.TRUSTED_JARS.containsKey(
+                "5514c7c23f98874c48f11162f2f9124bd3386bf555017da6d6a7457ffb1ab9f1"));
+        assertFalse(VulkanModAbi.TRUSTED_JARS.containsKey(
+                "429fff6eb65969c4a30bda97f58f8604472afea904f96c6ff457f8a115edf171"));
     }
 
     private static Map<String, byte[]> classes(boolean changeDescriptor, boolean changeAccess) {

@@ -1,3 +1,16 @@
+## Pad7 SurfaceRecovery compatibility variant (separate test build)
+
+This branch retains PrismaNative v0.4's native terrain engine unchanged except for the renderer binary-certification allowlist. It adds **exact hash + Java bytecode signature** acceptance for three independently inspected Pad7 SurfaceRecovery VulkanMod JARs:
+
+- Pad7_VulkanMod_PrismaLite_SurfaceRecovery_Fixed2.jar — SHA256 `9762ef533da4f795084b29d178ad6ba5d45c3866848787621b43b73766d62738`
+- active-vulkanmod-before-beryl-compat.jar — SHA256 `297b4eb7d5ed3b6cc10befd09f37380272a883e6d15824da89333d126aa20bb4`
+- locally saved SurfaceRecoveryFix.jar — SHA256 `5514c7c23f98874c48f11162f2f9124bd3386bf555017da6d6a7457ffb1ab9f1`
+
+The official pinned Vul release remains accepted. Unrecognized JARs, including the much more extensively modified retry8 build, remain rejected. Compared with the official JAR, these reviewed SurfaceRecovery builds change swapchain/surface-related code and the early-Z shader path, but preserve every required PrismaNative method signature. This is **not** an in-game Vulkan/GPU certification.
+
+Only install **one** VulkanMod and **one** PrismaNative JAR in a separate Minecraft 1.21.11 Fabric test instance. Validate Identity before Daylight. Do not install this alongside the original v0.4 PrismaNative or overwrite any working launcher profile.
+
+---
 # PrismaNative Engine 0.4.0-alpha
 
 Experimental native **terrain** shader engine for Minecraft Java 1.21.11,

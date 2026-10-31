@@ -25,6 +25,23 @@ import java.util.zip.ZipFile;
 public final class VulkanModAbi {
     public static final String RELEASE_SHA256 =
             "36d926a3ad8653504662dbde3f1599d2e52e5a83227c9e7b6110c39e06b73977";
+    /**
+     * Exact, audited Android VulkanMod binaries only. Surface recovery variants
+     * preserve the shader pipeline ABI but alter swapchain/early-Z behavior.
+     * A method-signature audit still runs on every accepted binary. No fallback
+     * to unrecognized hashes is permitted.
+     */
+    public static final Map<String, String> TRUSTED_JARS = Map.of(
+            RELEASE_SHA256,
+                    "Official Endiq VulkanMod Android Vul 0.6.8",
+            "9762ef533da4f795084b29d178ad6ba5d45c3866848787621b43b73766d62738",
+                    "Pad7 SurfaceRecovery Fixed2 (experimental)",
+            "297b4eb7d5ed3b6cc10befd09f37380272a883e6d15824da89333d126aa20bb4",
+                    "Pad7 before-Beryl SurfaceRecovery (experimental)",
+            "5514c7c23f98874c48f11162f2f9124bd3386bf555017da6d6a7457ffb1ab9f1",
+                    "Pad7 local SurfaceRecoveryFix (experimental)"
+    );
+
     private static final int MAX_CLASS_BYTES = 4 * 1024 * 1024;
     private static final Map<String, Map<String, Integer>> REQUIRED = requiredMethods();
 
@@ -48,9 +65,10 @@ public final class VulkanModAbi {
                 });
                 hash = HexFormat.of().formatHex(digest.digest());
             }
-            if (!RELEASE_SHA256.equals(hash)) {
+            String trustedName = TRUSTED_JARS.get(hash);
+            if (trustedName == null) {
                 return new Result(false, hash,
-                        "Uncertified VulkanMod JAR; PrismaNative hooks are disabled (expected " + RELEASE_SHA256 + ")");
+                        "Unrecognized VulkanMod binary; shader hooks disabled. Exact approved JAR required.");
             }
             try (ZipFile zip = new ZipFile(artifact.toFile())) {
                 String failure = verifySignatures(name -> {
@@ -66,7 +84,8 @@ public final class VulkanModAbi {
                     }
                 });
                 return failure == null
-                        ? new Result(true, hash, "Certified VulkanMod Android 0.6.8 / Minecraft 1.21.11 ABI")
+                        ? new Result(true, hash,
+                                trustedName + "; expected Java ABI confirmed (GPU behavior requires live testing)")
                         : new Result(false, hash, failure);
             }
         } catch (IOException | NoSuchAlgorithmException | RuntimeException error) {
