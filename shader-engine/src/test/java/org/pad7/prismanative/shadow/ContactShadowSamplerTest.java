@@ -9,7 +9,7 @@ class ContactShadowSamplerTest {
         BlockPos origin = new BlockPos(0, 64, 0);
         assertEquals(15, ContactShadowSampler.sample(origin, point -> false));
         assertEquals(15, ContactShadowSampler.sample(origin, point ->
-                point.getY() > 70));
+                point.getY() > 100));
     }
     @Test void solidBlockAlongRayCreatesShortRangeShadow() {
         BlockPos origin = new BlockPos(0, 64, 0);

@@ -13,6 +13,13 @@ finished dynamic sun shadow-map renderer.
   untouched if the pack is disabled, invalid or the renderer hash is unknown.
   Since the stock sky pipeline is cached, a **Minecraft restart after
   selecting the M4 pack** is required for this sky shader to take effect.
+  Before sky compilation, M4 writes
+  `config/prismanative/sky-compile.pending` and clears it only after
+  successful sky pipeline compilation. If the game crashes before that,
+  the marker disables the sky override on the next launch. Once the root
+  cause is fixed, delete this marker to intentionally retry. No automatic
+  crash loop. This does not guarantee recovery from unrelated VulkanMod
+  swapchain crashes.
 - ContactShadowSampler samples up to six opaque blocks toward a fixed sun
   direction **when terrain chunks are rebuilt**, gated behind the opt-in
   `prisma/contact_shadow.glsl` include. It encodes 4-bit visibility into
