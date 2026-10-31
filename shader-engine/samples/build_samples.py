@@ -71,6 +71,41 @@ layout (location = 6) in vec2 prismaBlockSkyLight;""")
     return vertex, fragment
 
 
+def material_sources(vertex: str, fragment: str) -> tuple[str, str]:
+    """Native material IDs come from unused low bits in compressed light.
+    The original lightmap sample masks bits 4..7 and 12..15 unchanged.
+    Shader stages retain exactly the terrain Vulkan binding contract.
+    """
+    vertex, fragment = daylight_sources(vertex, fragment)
+    vertex = replace_once(vertex,
+        "layout (location = 6) out vec2 prismaBlockSkyLight;",
+        """layout (location = 6) out vec2 prismaBlockSkyLight;
+layout (location = 7) out flat uint prismaMaterialId;
+layout (location = 8) out flat float prismaAnimationTime;""")
+    vertex = replace_once(vertex,
+        "    uint prismaPackedLight = uint(Position.a);",
+        """    prismaMaterialId = uint(Position.a) & 15u;
+    // CurrentTime is the renderer's wall clock in milliseconds, not world day.
+    prismaAnimationTime = float(CurrentTime % 600000) * 0.001;
+    uint prismaPackedLight = uint(Position.a);""")
+    fragment = replace_once(fragment,
+        "layout (location = 6) in vec2 prismaBlockSkyLight;",
+        """layout (location = 6) in vec2 prismaBlockSkyLight;
+layout (location = 7) in flat uint prismaMaterialId;
+layout (location = 8) in flat float prismaAnimationTime;""")
+    fragment = replace_once(fragment,
+        '#include "prisma/daylight_lighting.glsl"',
+        '#include "prisma/daylight_lighting.glsl"\n#include "prisma/material_water.glsl"')
+    fragment = replace_once(fragment,
+        "                               prismaBlockSkyLight, FogColor.rgb);",
+        """                               prismaBlockSkyLight, FogColor.rgb);
+    // Real material IDs: 1 water, 2 lava, 3 emissive; glass remains 0.
+    color = prismaShadeMaterial(color, prismaRelativeWorldPosition,
+                                FogColor.rgb, prismaMaterialId,
+                                prismaAnimationTime);""")
+    return vertex, fragment
+
+
 def pack_entries(name: str, description: str, vertex: str,
                  fragment: str) -> dict[str, bytes]:
     manifest = ("format=1\ntarget=vulkanmod-terrain\n"
@@ -134,6 +169,27 @@ def build_definitions() -> dict[str, dict[str, bytes]]:
         "Original native GLSL, no desktop shader translation.\n"
     ).encode("utf-8")
     definitions["PrismaNative-Cloudscape-v0.5.zip"] = cloud
+    materialVertex, materialFragment = material_sources(vertex, fragment)
+    material = pack_entries(
+        "PrismaNative MaterialWater",
+        "Native tagged-water ripples, lava glow, emissive blocks, terrain and clouds",
+        materialVertex, materialFragment)
+    material[TERRAIN_ROOT + "prisma/daylight_lighting.glsl"] = (
+        TEMPLATES / "daylight_lighting.glsl").read_bytes()
+    material[TERRAIN_ROOT + "prisma/material_water.glsl"] = (
+        TEMPLATES / "material_water.glsl").read_bytes()
+    for stage in ("clouds.vsh", "clouds.fsh"):
+        material[CLOUD_ROOT + stage] = (TEMPLATES / stage).read_bytes()
+    material["README.txt"] = (
+        "PrismaNative MaterialWater M3 native graphics experiment.\n"
+        "Requires PrismaNative M3 engine with its fluid/block vertex-material tagging hooks.\n"
+        "Water, lava and emissive material IDs are encoded in previously unused\n"
+        "low 4 bits of compressed terrain light; original block/sky light preserved.\n"
+        "No cast shadows, dedicated sky background renderer, refraction, real fluid\n"
+        "simulation, or offscreen reflection texture yet. Visual ripple only.\n"
+        "Android GPU rendering must be tested separately.\n"
+    ).encode("utf-8")
+    definitions["PrismaNative-MaterialWater-M3.zip"] = material
     return definitions
 
 

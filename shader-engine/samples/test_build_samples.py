@@ -14,7 +14,7 @@ class SamplePackTests(unittest.TestCase):
             a = build_samples.build(Path(first))
             b = build_samples.build(Path(second))
             self.assertEqual([p.name for p in a], [p.name for p in b])
-            self.assertEqual(5, len(a))
+            self.assertEqual(6, len(a))
             for left, right in zip(a, b):
                 self.assertEqual(hashlib.sha256(left.read_bytes()).digest(),
                                  hashlib.sha256(right.read_bytes()).digest())
@@ -66,6 +66,17 @@ class SamplePackTests(unittest.TestCase):
         self.assertIn(build_samples.CLOUD_ROOT + "clouds.vsh", archive)
         self.assertIn(build_samples.CLOUD_ROOT + "clouds.fsh", archive)
         self.assertIn("cloud render families", archive["README.txt"].decode())
+
+    def test_material_pack_keeps_real_light_channels_and_clouds(self):
+        entries = build_samples.build_definitions()["PrismaNative-MaterialWater-M3.zip"]
+        v = entries[build_samples.TERRAIN_ROOT + "terrain.vsh"].decode()
+        f = entries[build_samples.TERRAIN_ROOT + "terrain.fsh"].decode()
+        assert "prismaMaterialId = uint(Position.a) & 15u;" in v
+        assert "prismaShadeMaterial" in f
+        assert "prismaAnimationTime" in v and "prismaAnimationTime" in f
+        assert build_samples.CLOUD_ROOT + "clouds.fsh" in entries
+        assert "prisma/material_water.glsl" in str(entries.keys())
+        assert "sample_lightmap2" in v
 
     def test_each_archive_is_native_and_has_notices(self):
         with tempfile.TemporaryDirectory() as directory:

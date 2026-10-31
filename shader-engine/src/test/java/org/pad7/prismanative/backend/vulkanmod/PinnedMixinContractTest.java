@@ -18,7 +18,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Verify injection targets against the actual hash-pinned binary, without initializing it. */
 class PinnedMixinContractTest {
     private static final List<String> MIXINS = List.of(
-            "PipelineManagerMixin", "CloudRendererMixin", "RendererLifecycleMixin", "PipelineConstructionMixin",
+            "PipelineManagerMixin", "CloudRendererMixin", "FluidMaterialMixin",
+            "BlockMaterialMixin", "RendererLifecycleMixin", "PipelineConstructionMixin",
             "DescriptorSetsConstructionMixin", "GraphicsPipelineAllocationMixin");
 
     @Test void pinnedArtifactAndEveryInjectionSiteAgree() throws Exception {
@@ -48,7 +49,8 @@ class PinnedMixinContractTest {
                 for (MethodNode handler : mixin.methods) {
                     for (AnnotationNode injection : annotations(handler.visibleAnnotations, handler.invisibleAnnotations)) {
                         if (!injection.desc.equals("Lorg/spongepowered/asm/mixin/injection/Inject;")
-                                && !injection.desc.equals("Lorg/spongepowered/asm/mixin/injection/Redirect;")) continue;
+                                && !injection.desc.equals("Lorg/spongepowered/asm/mixin/injection/Redirect;")
+                                && !injection.desc.equals("Lorg/spongepowered/asm/mixin/injection/ModifyArg;")) continue;
                         @SuppressWarnings("unchecked")
                         List<String> selectors = (List<String>) value(injection, "method");
                         Object at = value(injection, "at");

@@ -1,3 +1,46 @@
+# PrismaNative 0.6.0-alpha — Tagged water, lava and emissive materials
+
+This is a **distinct experimental engine build**, based on M2's native
+terrain+cloud architecture and exact SurfaceRecovery JAR certification.
+
+## Added
+
+- `FluidMaterialMixin`: tags each fluid quad as WATER, LAVA or NONE using
+  the actual FluidState and FluidTags. It does not apply water effects to glass.
+- `BlockMaterialMixin`: tags luminous block-model faces with EMISSIVE from
+  BlockState.getLightEmission(). No world/gameplay modification.
+- `TerrainMaterialBits`: packs IDs in the **4 unused low bits** of the
+  compressed vertex's existing light value. Terrain remains 16 bytes/vertex;
+  the two 4-bit lightmap coordinates are invariant, and stock VulkanMod shaders
+  ignore the material marker.
+- New original `PrismaNative-MaterialWater-M3.zip`: analytically animated water
+  surface ripples and glints, water Fresnel shading, bright lava and emissive
+  block-face grading. Preserves normal texture sampling, block alpha, chunk
+  fade, texture detail and Minecraft's actual fluid movement.
+- Independent JUnit coverage tests every possible vanilla lightmap index,
+  pack presence and Mixin targets; GLSL shaderc and SPIR-V validation included.
+
+## Still missing / not claiming completed
+
+**Real cast shadows**, new sun-view depth render passes, camera-independent
+water reflections/refraction, a dedicated sky background render pass, and
+physical fluid simulation remain unimplemented. A water ripple effect is not
+fluid physics. Block emission affects its rendered surface only, not nearby
+illumination. These require dedicated native Vulkan resources, pass scheduling,
+and safe lifetime management. The current code does NOT implement those effects.
+
+## Compatibility and test
+
+Do not replace any working VulkanMod JAR or install duplicate shader-engine JARs.
+Use one supported VulkanMod Android or certified Pad7 SurfaceRecovery renderer
+and one M3 PrismaNative in a separate Minecraft 1.21.11 Fabric instance.
+Put `PrismaNative-MaterialWater-M3.zip` unextracted in `shaderpacks`, activate
+it in-game. Real test: water ripples (not glass), bright lava/emissive blocks,
+terrain and clouds; observe logs, frame stability, day/night and transparent
+textures. The shader may be selected and pass CPU tests yet fail on Android GPU.
+
+---
+
 # PrismaNative 0.5.0-alpha — Android native terrain + cloud pipelines
 
 This is an experimental **renderer feature build**, not a desktop shader
