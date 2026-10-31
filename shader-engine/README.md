@@ -1,3 +1,75 @@
+# PrismaNative 0.8.0-alpha / Pad7 M5 Multicore + Bloom
+
+**New native mod build. It does not replace or modify any prior engine or VulkanMod JAR.**
+M5 is a *renderer development candidate*, not a complete PC-quality shader engine.
+
+### CPU multicore changes
+
+- Shader ZIP verification, include resolution, shaderc GLSL->SPIR-V compilation,
+  ABI reflection and disk SPIR-V caching now run in a **bounded daemon worker pool**,
+  outside Minecraft's render thread. Vulkan graphics pipeline construction and
+  all draws remain on the Vulkan renderer thread.
+- The pool adapts to available logical CPUs (1..4 workers, reserving two CPUs
+  where possible), queues at most 8 independent jobs and rejects overload
+  rather than blocking the render thread. Android does the actual core scheduling;
+  no unsafe CPU affinity or frequency forcing.
+- Switching packs while an earlier request is queued preserves the latest
+  selection. The old active pipeline stays live until an entire candidate
+  compiles, creates GPU handles and passes the preflight check.
+- Diagnostics record worker count, queue depth, submitted, completed, failed
+  and rejected jobs in `config/prismanative/environment-report.json`.
+- **Not yet parallelized:** live chunk geometry, block light flood fill or
+  client-world state reads. Those are owned by Minecraft/VulkanMod/C2ME
+  and should not be accessed from arbitrary worker threads.
+
+### GPU post chain: optional mobile bloom
+
+- The M5 native shader pack opts into `prismanative:mobile_bloom`.
+- Minecraft's supported PostChain creates separate 800x534 glow targets,
+  runs a luminance-extraction pass, two separable Gaussian blur passes,
+  composites the glow onto a *full resolution* scene, then blits to the main
+  color target. It runs **after world rendering and before the HUD**.
+- The main block texture image and touch controls are not blurred or altered.
+  This creates a brightness-based halo, **not** dynamic block/torch light
+  propagation or ray-traced glow, and costs additional GPU render passes.
+- Exception fallback disables bloom for that session. A pending marker at
+  `config/prismanative/bloom-activation.pending` disables bloom on the next
+  launch if a crash interrupts early post-processing. Normal renderer shutdown
+  and 120 completed bloom frames clear the marker. For an intentional retry,
+  delete this marker only after keeping the crash logs.
+
+### M5 shader pack
+
+`PrismaNative-MobileRenderGraph-M5.zip` retains the M4 sky-disc color shader,
+nearby fixed-direction contact shading, native clouds and tagged water/lava/
+emissive block material paths. Water receives larger visible ripple and
+Fresnel-tint changes without disturbing atlas UV sampling or fluid gameplay.
+Selecting the pack requires a **Minecraft restart** to install the M4 sky
+source shader. Bloom is enabled when the M5 terrain pipeline becomes active.
+
+### STILL NOT IMPLEMENTED
+
+A real moving-sun GPU shadow map (light-space depth/caster pass and
+receiver sampling), depth-correct scene water reflections/refraction, true
+dynamic lighting from moving lamps/torches, and full fluid simulation.
+Existing M4 contact occlusion is fixed-direction CPU chunk-build sampling.
+Please do not describe the new bloom as completion of all these systems.
+
+### Separate Pad7 test steps
+
+Minecraft Java 1.21.11 Fabric; ONE VulkanMod binary (previously confirmed
+SurfaceRecovery variant strongly preferred) and ONE PrismaNative M5 JAR in a
+separate test profile. Copy M5 native ZIP to `shaderpacks` unextracted.
+Enable it in Options > PrismaNative > Apply, exit and relaunch for the sky
+shader, enter a world. Test torch in a cave (bright-pixel bloom), water
+beside glass (ripple only water), sky gradients, nearby contact shadows.
+Check `latest.log` and `environment-report.json` for shader activation and
+CPU worker metrics. GPU frame-time measurements and screenshots are required
+before claiming FPS or image quality; automated build tests alone are not
+a device-level result.
+
+---
+
 # PrismaNative 0.7.0-alpha — M4 sky and local block-occlusion shadows
 
 This **experimental build** adds a real Minecraft sky-disc shader variant and

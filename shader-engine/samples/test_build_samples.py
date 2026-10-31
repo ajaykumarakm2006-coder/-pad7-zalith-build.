@@ -14,7 +14,7 @@ class SamplePackTests(unittest.TestCase):
             a = build_samples.build(Path(first))
             b = build_samples.build(Path(second))
             self.assertEqual([p.name for p in a], [p.name for p in b])
-            self.assertEqual(7, len(a))
+            self.assertEqual(8, len(a))
             for left, right in zip(a, b):
                 self.assertEqual(hashlib.sha256(left.read_bytes()).digest(),
                                  hashlib.sha256(right.read_bytes()).digest())
@@ -88,6 +88,17 @@ class SamplePackTests(unittest.TestCase):
         self.assertIn("prismaApplyContactShadow", fs)
         self.assertIn("prismaShadeMaterial", fs)
         self.assertIn("requires restart", e["README.txt"].decode().lower())
+
+    def test_m5_bloom_opt_in_and_water_variant(self):
+        packs = build_samples.build_definitions()
+        m4 = packs["PrismaNative-Atmosphere-Contact-M4.zip"]
+        m5 = packs["PrismaNative-MobileRenderGraph-M5.zip"]
+        self.assertNotIn(build_samples.TERRAIN_ROOT + "prisma/bloom_marker.glsl", m4)
+        self.assertIn(build_samples.TERRAIN_ROOT + "prisma/bloom_marker.glsl", m5)
+        self.assertIn("vec3 sky = mix(", m5[build_samples.TERRAIN_ROOT
+            + "prisma/material_water.glsl"].decode())
+        self.assertIn(build_samples.SKY_ROOT + "atmosphere.glsl", m5)
+        self.assertIn(build_samples.CLOUD_ROOT + "clouds.vsh", m5)
 
     def test_each_archive_is_native_and_has_notices(self):
         with tempfile.TemporaryDirectory() as directory:

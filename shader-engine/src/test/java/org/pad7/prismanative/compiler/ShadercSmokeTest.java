@@ -104,7 +104,7 @@ class ShadercSmokeTest {
                 count++;
             }
         }
-        assertTrue(count >= 7, "Generate all seven legacy + M4 native packs before the smoke task");
+        assertTrue(count >= 8, "Generate all eight legacy + M5 native packs before the smoke task");
         assertEquals(0, ShadercCompiler.liveNativeHandles());
     }
 

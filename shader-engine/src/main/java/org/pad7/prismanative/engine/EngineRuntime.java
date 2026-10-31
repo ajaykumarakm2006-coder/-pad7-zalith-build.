@@ -4,10 +4,9 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.vulkanmod.vulkan.shader.GraphicsPipeline;
 import org.pad7.prismanative.backend.vulkanmod.VulkanModBackend;
 import org.pad7.prismanative.backend.vulkanmod.VulkanModMixinPlugin;
-import org.pad7.prismanative.compiler.IncludeResolver;
-import org.pad7.prismanative.compiler.ShadercCompiler;
 import org.pad7.prismanative.diagnostics.EnvironmentReport;
 import org.pad7.prismanative.pack.NativePackLoader;
+import org.pad7.prismanative.post.BloomPassController;
 import org.pad7.prismanative.settings.EngineSettings;
 
 import java.io.IOException;
@@ -15,6 +14,8 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 
 /**
  * Native terrain + cloud sessions. All Vulkan work runs in verified renderer hooks;
@@ -38,9 +39,15 @@ public final class EngineRuntime {
     private static volatile long cloudBindSelections;
     private static boolean firstCloudBindReported;
     private static volatile boolean contactShadowPackReady;
+    private static volatile boolean bloomPackReady;
+    private static CpuWorkScheduler cpuWorkers;
+    private record PendingPreparation(EngineSettings selection,
+                                      CompletableFuture<ShaderPackPreparer.Prepared> future) {}
+    private static volatile PendingPreparation preparation;
 
     private record Generation(EngineSettings settings, String hash,
-                              GraphicsPipeline pipeline, GraphicsPipeline clouds, boolean cached) {}
+                              GraphicsPipeline pipeline, GraphicsPipeline clouds,
+                              boolean cached, boolean contactShadow, boolean bloom) {}
 
     private static void retireGeneration(Generation generation) {
         VulkanModBackend.retire(generation.pipeline());
@@ -78,7 +85,23 @@ public final class EngineRuntime {
             writeReport();
             return;
         }
-        prepare(settings);
+        request(settings);
+    }
+
+    /**
+     * Queue all shaderc/GLSL/cache work in bounded CPU worker threads. It is
+     * safe to use the async compiler here because it never creates Vulkan GPU
+     * objects or accesses live world data.
+     */
+    private static synchronized void schedule(EngineSettings selection) {
+        if (!selection.enabled()) return;
+        PendingPreparation current = preparation;
+        if (current != null && current.selection().equals(selection)) return;
+        if (current != null) current.future().cancel(false);
+        if (cpuWorkers == null) cpuWorkers = CpuWorkScheduler.forDevice();
+        CompletableFuture<ShaderPackPreparer.Prepared> future = cpuWorkers.submit(
+                () -> ShaderPackPreparer.prepare(gameDir, selection.pack(), EngineRuntime::backendInclude));
+        preparation = new PendingPreparation(selection, future);
     }
 
     /** Queue from an ordinary settings button; never allocate GPU objects here. */
@@ -88,73 +111,78 @@ public final class EngineRuntime {
             return;
         }
         REQUEST.set(selection);
-        status = selection.enabled() ? "Queued: " + selection.pack() : "Disable queued";
+        if (selection.enabled()) schedule(selection);
+        status = selection.enabled() ? "CPU workers preparing: " + selection.pack() : "Disable queued";
     }
 
     /** Renderer.beginFrame RETURN, after its frame-slot fence wait. */
     public static void onFrameBoundary() {
         if (!ready) return;
-        EngineSettings requested = REQUEST.getAndSet(null);
+        EngineSettings requested = REQUEST.get();
         if (requested == null) return;
         if (!requested.enabled()) {
+            if (!REQUEST.compareAndSet(requested, null)) return;
+            PendingPreparation current = preparation;
+            if (current != null) current.future().cancel(false);
+            preparation = null;
             SESSION.disable();
             contactShadowPackReady = false;
+            bloomPackReady = false;
             activePack = "Stock VulkanMod";
             settings = requested;
             saveSettings(requested);
             clearJournal();
             status = "Disabled — stock VulkanMod";
             writeReport();
-        } else {
-            prepare(requested);
+            return;
+        }
+        PendingPreparation current = preparation;
+        if (current == null || !current.selection().equals(requested)) {
+            schedule(requested);
+            return;
+        }
+        if (!current.future().isDone()) return; // Never stall the render thread.
+        if (!REQUEST.compareAndSet(requested, null)) return;
+        preparation = null;
+        try {
+            ShaderPackPreparer.Prepared prepared = current.future().join();
+            prepare(requested, prepared);
+        } catch (CompletionException | java.util.concurrent.CancellationException failure) {
+            status = "CPU shader preparation rejected; stock/previous kept: " + concise(failure);
+            LOG.log(System.Logger.Level.WARNING, status, failure);
+            writeReport();
         }
     }
 
-    private static void prepare(EngineSettings requested) {
-        var result = NativePackLoader.load(gameDir, requested.pack());
-        if (result.pack().isEmpty()) {
-            status = result.message();
-            writeReport();
-            return;
-        }
-        var pack = result.pack().orElseThrow();
+    /** Renderer thread only: create/recreate GPU pipelines from validated SPIR-V. */
+    private static void prepare(EngineSettings requested, ShaderPackPreparer.Prepared prepared) {
+        var pack = prepared.pack();
         GraphicsPipeline candidateTerrain = null;
         GraphicsPipeline candidateClouds = null;
         try {
-            // A failed compile/driver construction never replaces the active pair.
             journal.begin(requested.pack(), pack.sha256());
-            status = "Compiling native terrain" + (pack.hasClouds() ? " + clouds: " : ": ") + pack.name();
-            var compiler = new ShadercCompiler();
-            var cache = new CompiledProgramCache(gameDir);
-            String vertex = IncludeResolver.expand("shaders/basic/terrain/terrain.vsh", pack.vertexSource(),
-                    pack.includes(), EngineRuntime::backendInclude);
-            String fragment = IncludeResolver.expand("shaders/basic/terrain/terrain.fsh", pack.fragmentSource(),
-                    pack.includes(), EngineRuntime::backendInclude);
-            var terrain = cache.compile(vertex, fragment, compiler);
+            status = "Building GPU terrain" + (pack.hasClouds() ? " + clouds: " : ": ") + pack.name();
             candidateTerrain = VulkanModBackend.create(pack.sha256().substring(0, 12),
-                    terrain.vertex(), terrain.fragment());
-            boolean cached = terrain.cached();
-            if (pack.hasClouds()) {
-                String cloudVertex = IncludeResolver.expand("shaders/basic/clouds/clouds.vsh",
-                        pack.cloudVertexSource(), pack.includes(), EngineRuntime::backendInclude);
-                String cloudFragment = IncludeResolver.expand("shaders/basic/clouds/clouds.fsh",
-                        pack.cloudFragmentSource(), pack.includes(), EngineRuntime::backendInclude);
-                var cloudProgram = cache.compileClouds(cloudVertex, cloudFragment, compiler);
+                    prepared.terrain().vertex(), prepared.terrain().fragment());
+            if (prepared.clouds() != null) {
                 candidateClouds = VulkanModBackend.createClouds(pack.sha256().substring(0, 12),
-                        cloudProgram.vertex(), cloudProgram.fragment());
-                cached &= cloudProgram.cached();
+                        prepared.clouds().vertex(), prepared.clouds().fragment());
             }
-            SESSION.stage(new Generation(requested, pack.sha256(), candidateTerrain, candidateClouds, cached));
-            candidateTerrain = null; // Session now owns both pipelines.
+            boolean contact = pack.includes().containsKey(
+                    "shaders/basic/terrain/prisma/contact_shadow.glsl");
+            boolean bloom = pack.includes().containsKey(
+                    "shaders/basic/terrain/prisma/bloom_marker.glsl");
+            SESSION.stage(new Generation(requested, pack.sha256(), candidateTerrain, candidateClouds,
+                    prepared.cached(), contact, bloom));
+            candidateTerrain = null;
             candidateClouds = null;
             submittedFrames = 0;
-            status = "Ready; awaiting native terrain draw: " + pack.name()
-                    + (pack.hasClouds() ? " (+ cloud pipeline)" : "");
+            status = "Prepared by CPU worker; awaiting GPU terrain draw: " + pack.name();
         } catch (IOException | RuntimeException | LinkageError failure) {
             VulkanModBackend.destroyNow(candidateClouds);
             VulkanModBackend.destroyNow(candidateTerrain);
             clearJournal();
-            status = "Pack rejected; previous/stock rendering retained: " + concise(failure);
+            status = "GPU pack rejected; previous/stock retained: " + concise(failure);
             LOG.log(System.Logger.Level.WARNING, status, failure);
         }
         writeReport();
@@ -179,10 +207,8 @@ public final class EngineRuntime {
             firstCloudBindReported = false;
             cloudBindSelections = 0;
             settings = selected.settings();
-            var activeSource = NativePackLoader.load(gameDir, settings.pack());
-            contactShadowPackReady = activeSource.pack().isPresent()
-                    && activeSource.pack().orElseThrow().includes()
-                        .containsKey("shaders/basic/terrain/prisma/contact_shadow.glsl");
+            contactShadowPackReady = selected.contactShadow();
+            bloomPackReady = selected.bloom();
             activePack = settings.pack();
             saveSettings(settings);
             status = "Active native terrain" + (selected.clouds() != null ? " + clouds: " : ": ")
@@ -217,6 +243,7 @@ public final class EngineRuntime {
         } catch (RuntimeException | LinkageError failure) {
             SESSION.disable();
             contactShadowPackReady = false;
+            bloomPackReady = false;
             activePack = "Stock VulkanMod";
             status = "Cloud pipeline rejected; disabled native pack: " + concise(failure);
             clearJournal();
@@ -236,9 +263,18 @@ public final class EngineRuntime {
         // PipelineManager teardown is reached after the renderer's idle wait.
         SESSION.destroy(EngineRuntime::destroyGeneration);
         VulkanModBackend.destroyAllNow();
+        BloomPassController.onRendererShutdown();
         ready = false;
         usedThisFrame = false;
         contactShadowPackReady = false;
+        bloomPackReady = false;
+        PendingPreparation inFlight = preparation;
+        if (inFlight != null) inFlight.future().cancel(false);
+        preparation = null;
+        CpuWorkScheduler oldWorkers = cpuWorkers;
+        cpuWorkers = null;
+        if (oldWorkers != null) oldWorkers.close();
+        REQUEST.set(null);
         cloudBindSelections = 0;
         firstCloudBindReported = false;
         activePack = "Stock VulkanMod";
@@ -273,7 +309,8 @@ public final class EngineRuntime {
 
     private static void writeReport() {
         if (gameDir != null) EnvironmentReport.write(gameDir, status, activePack,
-                ready ? VulkanModBackend.livePipelineCount() : 0, cloudBindSelections);
+                ready ? VulkanModBackend.livePipelineCount() : 0,
+                cloudBindSelections, workerStats(), bloomEnabled());
     }
 
     private static String concise(Throwable error) {
@@ -283,6 +320,12 @@ public final class EngineRuntime {
     }
 
     public static boolean contactShadowsEnabled() { return contactShadowPackReady; }
+    public static boolean bloomEnabled() { return bloomPackReady && ready; }
+    public static CpuWorkScheduler.Snapshot workerStats() {
+        CpuWorkScheduler workerPool = cpuWorkers;
+        return workerPool == null ? new CpuWorkScheduler.Snapshot(0, 0, 0, 0, 0, 0)
+                : workerPool.snapshot();
+    }
     public static String status() { return status; }
     public static String activePack() { return activePack; }
     public static EngineSettings configured() { initializeIfNeeded(); return settings; }

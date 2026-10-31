@@ -240,6 +240,30 @@ def build_definitions() -> dict[str, dict[str, bytes]]:
         "Unknown shaders fail closed and preserve the original rendering.\n"
     ).encode("utf-8")
     definitions["PrismaNative-Atmosphere-Contact-M4.zip"] = m4
+    # M5 keeps every M4 shader and changes only tagged water shading,
+    # plus explicit opt-in for an engine-owned post-processing render graph.
+    m5 = dict(m4)
+    m5["prisma-pack.properties"] = (
+        "format=1\ntarget=vulkanmod-terrain\n"
+        "name=PrismaNative M5 Mobile RenderGraph\n"
+        "description=Native water+sky+contact light plus opt-in post bloom\n"
+    ).encode("utf-8")
+    m5[TERRAIN_ROOT + "prisma/material_water.glsl"] = (
+        TEMPLATES / "material_water_m5.glsl").read_bytes()
+    m5[TERRAIN_ROOT + "prisma/bloom_marker.glsl"] = (
+        TEMPLATES / "bloom_marker.glsl").read_bytes()
+    m5["README.txt"] = (
+        "PrismaNative M5 multicore + Vulkan post bloom and material water.\n"
+        "Shaderc and pack validation run in bounded CPU workers; Vulkan GPU\n"
+        "resource creation and GPU draws remain on the renderer thread.\n"
+        "Bloom uses five existing Minecraft/VulkanMod post passes; full-res\n"
+        "base scene is not blurred. Low-res blur targets are 800x534.\n"
+        "The glow is bright-pixel bloom, not local dynamic lighting.\n"
+        "The fixed-direction M4 block-occlusion path remains unchanged.\n"
+        "Real moving GPU shadow maps and scene water reflections NOT implemented.\n"
+        "All changes visual-only. Test GPU/CPU cost on actual Pad7.\n"
+    ).encode("utf-8")
+    definitions["PrismaNative-MobileRenderGraph-M5.zip"] = m5
     return definitions
 
 
