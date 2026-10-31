@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class BlockMaterialMixin {
     @Unique private int prismaNative$material = TerrainMaterialBits.NONE;
 
-    @Inject(method = "renderBlock(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;Lorg/joml/Vector3f;)V",
+    @Inject(method = "renderBlock",
             at = @At("HEAD"), remap = false)
     private void prismaNative$setBlockMaterial(BlockState state, BlockPos pos,
                                                 Vector3f offset, CallbackInfo callback) {

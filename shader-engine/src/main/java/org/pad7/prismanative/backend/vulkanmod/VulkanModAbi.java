@@ -136,10 +136,10 @@ public final class VulkanModAbi {
         // Verify every new material-tagging Mixin destination before allowing
         // a renderer binary. Exact signatures, not version strings.
         classes.put("net/vulkanmod/render/chunk/build/renderer/FluidRenderer", Map.of(
-                "renderLiquid(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;Lnet/minecraft/core/BlockPos;)V", pub,
+                "renderLiquid(Lnet/minecraft/class_2680;Lnet/minecraft/class_3610;Lnet/minecraft/class_2338;)V", pub,
                 "putQuad(Lnet/vulkanmod/render/model/quad/ModelQuad;Lnet/vulkanmod/render/vertex/TerrainBufferBuilder;FFFZ)V", Opcodes.ACC_PRIVATE));
         classes.put("net/vulkanmod/render/chunk/build/renderer/BlockRenderer", Map.of(
-                "renderBlock(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;Lorg/joml/Vector3f;)V", pub,
+                "renderBlock(Lnet/minecraft/class_2680;Lnet/minecraft/class_2338;Lorg/joml/Vector3f;)V", pub,
                 "bufferQuad(Lnet/vulkanmod/render/vertex/TerrainBuilder;Lorg/joml/Vector3f;Lnet/vulkanmod/render/model/quad/ModelQuadView;Lnet/vulkanmod/render/chunk/build/light/data/QuadLightData;)V", pub));
         classes.put("net/vulkanmod/render/vertex/TerrainBufferBuilder", Map.of(
                 "vertex(FFFIFFII)V", pub));

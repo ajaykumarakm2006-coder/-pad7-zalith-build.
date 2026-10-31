@@ -19,7 +19,7 @@ public abstract class FluidMaterialMixin {
 
     // renderLiquid is called immediately before the renderer creates its
     // fluid quads and exposes fluid type without a Fabric-API compile dependency.
-    @Inject(method = "renderLiquid(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;Lnet/minecraft/core/BlockPos;)V",
+    @Inject(method = "renderLiquid",
             at = @At("HEAD"), remap = false)
     private void prismaNative$setFluidMaterial(BlockState block, FluidState fluid,
                                                BlockPos position, CallbackInfo callback) {
