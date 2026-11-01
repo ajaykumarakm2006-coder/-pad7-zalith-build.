@@ -7,6 +7,7 @@ import org.pad7.prismanative.backend.vulkanmod.VulkanModMixinPlugin;
 import org.pad7.prismanative.diagnostics.EnvironmentReport;
 import org.pad7.prismanative.pack.NativePackLoader;
 import org.pad7.prismanative.post.BloomPassController;
+import org.pad7.prismanative.post.M6BloomController;
 import org.pad7.prismanative.settings.EngineSettings;
 
 import java.io.IOException;
@@ -266,8 +267,10 @@ public final class EngineRuntime {
 
     /** Submitted frames are a recovery probation, not proof of image correctness. */
     public static void onFrameComplete() {
-        if (usedThisFrame && SESSION.active() != null && ++submittedFrames == PROBATION_FRAMES) clearJournal();
+        boolean advanced = usedThisFrame && SESSION.active() != null;
+        if (advanced && ++submittedFrames == PROBATION_FRAMES) clearJournal();
         usedThisFrame = false;
+        if (advanced && submittedFrames % 600 == 0) writeReport();
     }
 
     public static void onBackendDestroy() {
@@ -275,6 +278,7 @@ public final class EngineRuntime {
         SESSION.destroy(EngineRuntime::destroyGeneration);
         VulkanModBackend.destroyAllNow();
         BloomPassController.onRendererShutdown();
+        M6BloomController.shutdown();
         ready = false;
         usedThisFrame = false;
         contactShadowPackReady = false;

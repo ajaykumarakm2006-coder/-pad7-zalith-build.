@@ -25,7 +25,7 @@ class BloomShadercTest {
             shaderc_compile_options_set_auto_map_locations(options, true);
             Path output = Path.of("build/native-smoke/bloom");
             Files.createDirectories(output);
-            for (String name : List.of("bloom_bright", "bloom_blur", "bloom_composite")) {
+            for (String name : List.of("bloom_bright", "bloom_blur", "bloom_composite", "bloom_compact_blur", "bloom_selective_bright")) {
                 String file = "assets/prismanative/shaders/post/" + name + ".fsh";
                 String source;
                 try (var stream = getClass().getClassLoader().getResourceAsStream(file)) {

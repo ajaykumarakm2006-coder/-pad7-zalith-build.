@@ -1,3 +1,68 @@
+# PrismaNative M6 — Efficient Atmosphere (Android 1.21.11)
+
+This is a **real implementation branch**, not a design proposal.
+Use **one approved VulkanMod JAR**, one M6 engine JAR and
+`PrismaNative-EfficientAtmosphere-M6.zip` in a separate Zalith profile.
+
+## New work compared with M5
+
+- CPU cloud-grid preprocessing during resource reload: deterministic cell
+  shading and small-corner erosion, with cloud walls emitted only along
+  occupied-to-empty boundaries. Prevents redundant mesh walls between
+  adjacent occupied cells whose pixel RGB differs. New native cloud shader
+  adds warmer top light and cooler undersides with no textures or draw passes.
+- Water now **shares one derivative-based geometric normal** with daylight
+  instead of calculating a second one. Replaces three time-varying wave
+  terms with two, approximates Fresnel through multiplication and keeps
+  vanilla alpha, atlas UVs, weather tint and liquid gameplay intact.
+- M6 bloom has **four passes rather than five**. Balanced glow buffers
+  are 640×428; Lite uses 448×300 (M5 was 800×534). A single 9-tap
+  2D blur replaces two 9-tap separable blur passes. Base scene is kept
+  full-resolution and UI remains outside post-processing.
+- M6 frame-pacing policy switches Balanced → Lite after 24 sustained
+  slow frames and Lite → Balanced after 180 sustained faster frames.
+  It is a **CPU frame-interval heuristic**, not GPU utilization tracking.
+  Default frame budget is 16.67ms. The settings file can override it.
+- Separate bloom crash-recovery marker to avoid M5 and M6 conflicts.
+  No gameplay/UI controls changed.
+- The existing M5 concurrent shaderc terrain/cloud workers are retained.
+  They do not cause 8 cores to run continuously or guarantee more FPS.
+
+Optional file: `config/prismanative/m6-performance.properties`
+
+```properties
+bloom=adaptive
+frameBudgetMs=16.67
+```
+
+Bloom options: adaptive, balanced, lite, off. Config is read at the
+first bloom frame after launching Minecraft, not polled every frame.
+Default is adaptive if the file is absent or invalid.
+
+**Cloud CPU preprocessing requires the exact M6 shaderpack filename in
+the selected profile at startup**, because VulkanMod constructs its
+CloudGrid before the native graphics pipelines are enabled. Relaunch
+Minecraft after selecting M6. Existing M5 shaders continue to work
+without this opt-in processing.
+
+### Limits and verification
+
+Clouds remain shaded existing Minecraft cloud geometry, **not** true
+volumetric raymarched clouds. Water has sky-tinted specular approximation,
+not actual reflected terrain/structures or refraction. Contact shadows
+remain M4 fixed-direction one-block-ish shading; **no moving shadow map**
+or dynamic emissive light propagation yet. No real Android GPU benchmarks
+are available from GitHub CI.
+
+CPU submission time for bloom is logged in
+`config/prismanative/environment-report.json` periodically. That
+number may include driver synchronization and does **not** measure GPU
+time. Compare M5 versus M6 in the same world/view/resolution with
+GPU frametimes, thermal state, FPS and screenshots before concluding
+that M6 saves GPU resources.
+
+---
+
 # PrismaNative 0.8.0-alpha / Pad7 M5 Multicore + Bloom
 
 **New native mod build. It does not replace or modify any prior engine or VulkanMod JAR.**

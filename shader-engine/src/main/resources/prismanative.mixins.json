@@ -6,6 +6,7 @@
   "client": [
     "PipelineManagerMixin",
     "CloudRendererMixin",
+    "CloudGridMixin",
     "SkySourceMixin",
     "BloomGameRendererMixin",
     "FluidMaterialMixin",

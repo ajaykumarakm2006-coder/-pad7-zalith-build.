@@ -4,6 +4,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import org.pad7.prismanative.backend.vulkanmod.VulkanModMixinPlugin;
 import org.pad7.prismanative.engine.CpuWorkScheduler;
+import org.pad7.prismanative.post.M6BloomController;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -29,7 +30,7 @@ public final class EnvironmentReport {
                              boolean bloomSelected) {
         JsonObject report = new JsonObject();
         report.addProperty("schema", 1);
-        report.addProperty("engine", "PrismaNative M5 terrain/cloud/sky/material/bloom");
+        report.addProperty("engine", "PrismaNative M6 efficient clouds/water/bloom");
         report.addProperty("minecraftTarget", "1.21.11");
         report.addProperty("java", System.getProperty("java.version", "unknown"));
         report.addProperty("os", System.getProperty("os.name", "unknown"));
@@ -48,6 +49,12 @@ public final class EnvironmentReport {
         report.addProperty("cpuJobsCompleted", workers.completed());
         report.addProperty("cpuJobsFailed", workers.failed());
         report.addProperty("cpuJobsRejected", workers.rejected());
+        report.addProperty("m6BloomQuality", M6BloomController.quality());
+        report.addProperty("m6BloomFrames", M6BloomController.frames());
+        report.addProperty("m6BloomCpuSubmitMeanMs", M6BloomController.meanSubmitMs());
+        report.addProperty("m6BloomCpuSubmitMaxMs", M6BloomController.worstSubmitMs());
+        report.addProperty("m6LastFrameIntervalMs", M6BloomController.frameIntervalMs());
+        report.addProperty("gpuEffectTimingAvailable", false);
         report.addProperty("gpuRenderingValidation", "not_run_by_this_report");
         Path directory = gameDir.resolve("config/prismanative");
         try {

@@ -14,7 +14,7 @@ class SamplePackTests(unittest.TestCase):
             a = build_samples.build(Path(first))
             b = build_samples.build(Path(second))
             self.assertEqual([p.name for p in a], [p.name for p in b])
-            self.assertEqual(8, len(a))
+            self.assertEqual(9, len(a))
             for left, right in zip(a, b):
                 self.assertEqual(hashlib.sha256(left.read_bytes()).digest(),
                                  hashlib.sha256(right.read_bytes()).digest())
@@ -99,6 +99,25 @@ class SamplePackTests(unittest.TestCase):
             + "prisma/material_water.glsl"].decode())
         self.assertIn(build_samples.SKY_ROOT + "atmosphere.glsl", m5)
         self.assertIn(build_samples.CLOUD_ROOT + "clouds.vsh", m5)
+
+    def test_m6_renders_cpu_pregraded_clouds_and_reuses_face_normal(self):
+        e = build_samples.build_definitions()["PrismaNative-EfficientAtmosphere-M6.zip"]
+        m5 = build_samples.build_definitions()["PrismaNative-MobileRenderGraph-M5.zip"]
+        v = e[build_samples.TERRAIN_ROOT + "terrain.vsh"].decode()
+        f = e[build_samples.TERRAIN_ROOT + "terrain.fsh"].decode()
+        water = e[build_samples.TERRAIN_ROOT + "prisma/material_water.glsl"].decode()
+        cloud = e[build_samples.CLOUD_ROOT + "clouds.fsh"].decode()
+        self.assertEqual(v, m5[build_samples.TERRAIN_ROOT + "terrain.vsh"].decode())
+        self.assertIn("vec3 prismaFaceNormal = prismaGeometricNormal", f)
+        self.assertIn("prismaDaylightNormal", f)
+        self.assertIn("prismaAnimationTime, prismaFaceNormal", f)
+        self.assertNotIn("prismaGeometricNormal(", water)
+        self.assertIn("cos(wave0)", water)
+        self.assertIn("cos(wave1)", water)
+        self.assertNotIn("texture(", cloud)
+        self.assertIn(build_samples.SKY_ROOT + "atmosphere.glsl", e)
+        self.assertIn(build_samples.TERRAIN_ROOT + "prisma/bloom_marker.glsl", e)
+        self.assertIn(build_samples.TERRAIN_ROOT + "prisma/contact_shadow.glsl", e)
 
     def test_each_archive_is_native_and_has_notices(self):
         with tempfile.TemporaryDirectory() as directory:

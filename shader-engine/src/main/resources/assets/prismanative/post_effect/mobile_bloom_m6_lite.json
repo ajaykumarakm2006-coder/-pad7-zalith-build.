@@ -1,0 +1,82 @@
+{
+  "targets": {
+    "glow_a": {
+      "width": 448,
+      "height": 300
+    },
+    "glow_b": {
+      "width": 448,
+      "height": 300
+    },
+    "composite": {}
+  },
+  "passes": [
+    {
+      "vertex_shader": "minecraft:core/screenquad",
+      "fragment_shader": "prismanative:post/bloom_selective_bright",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "minecraft:main",
+          "bilinear": true
+        }
+      ],
+      "output": "glow_a"
+    },
+    {
+      "vertex_shader": "minecraft:core/screenquad",
+      "fragment_shader": "prismanative:post/bloom_compact_blur",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "glow_a",
+          "bilinear": true
+        }
+      ],
+      "output": "glow_b"
+    },
+    {
+      "vertex_shader": "minecraft:core/screenquad",
+      "fragment_shader": "prismanative:post/bloom_composite",
+      "inputs": [
+        {
+          "sampler_name": "Scene",
+          "target": "minecraft:main",
+          "bilinear": true
+        },
+        {
+          "sampler_name": "Glow",
+          "target": "glow_b",
+          "bilinear": true
+        }
+      ],
+      "output": "composite"
+    },
+    {
+      "vertex_shader": "minecraft:core/screenquad",
+      "fragment_shader": "minecraft:post/blit",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "composite",
+          "bilinear": true
+        }
+      ],
+      "output": "minecraft:main",
+      "uniforms": {
+        "BlitConfig": [
+          {
+            "name": "ColorModulate",
+            "type": "vec4",
+            "value": [
+              1,
+              1,
+              1,
+              1
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

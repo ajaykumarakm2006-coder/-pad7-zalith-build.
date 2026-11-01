@@ -264,6 +264,46 @@ def build_definitions() -> dict[str, dict[str, bytes]]:
         "All changes visual-only. Test GPU/CPU cost on actual Pad7.\n"
     ).encode("utf-8")
     definitions["PrismaNative-MobileRenderGraph-M5.zip"] = m5
+
+    # M6: identical terrain descriptors, but one normal feeds both daylight
+    # and tagged-water shading. CPU prepares cloud colors/mesh boundaries.
+    m6 = dict(m5)
+    m6["prisma-pack.properties"] = (
+        "format=1\ntarget=vulkanmod-terrain\n"
+        "name=PrismaNative M6 Efficient Atmosphere\n"
+        "description=CPU cloud atlas + mobile water + adaptive low-resolution bloom\n"
+    ).encode("utf-8")
+    m6_fragment = m6[TERRAIN_ROOT + "terrain.fsh"].decode("utf-8")
+    m6_fragment = replace_once(m6_fragment,
+        "    color.rgb = prismaDaylight(color.rgb, prismaRelativeWorldPosition,\n"
+        "                               prismaBlockSkyLight, FogColor.rgb);",
+        "    vec3 prismaFaceNormal = prismaGeometricNormal(prismaRelativeWorldPosition);\n"
+        "    color.rgb = prismaDaylightNormal(color.rgb, prismaRelativeWorldPosition,\n"
+        "                                     prismaBlockSkyLight, FogColor.rgb, prismaFaceNormal);")
+    m6_fragment = replace_once(m6_fragment,
+        "                                prismaAnimationTime);",
+        "                                prismaAnimationTime, prismaFaceNormal);")
+    m6[TERRAIN_ROOT + "terrain.fsh"] = m6_fragment.encode("utf-8")
+    m6[TERRAIN_ROOT + "prisma/daylight_lighting.glsl"] = (
+        TEMPLATES / "daylight_lighting_m6.glsl").read_bytes()
+    m6[TERRAIN_ROOT + "prisma/material_water.glsl"] = (
+        TEMPLATES / "material_water_m6.glsl").read_bytes()
+    m6[CLOUD_ROOT + "clouds.vsh"] = (TEMPLATES / "clouds_m6.vsh").read_bytes()
+    m6[CLOUD_ROOT + "clouds.fsh"] = (TEMPLATES / "clouds_m6.fsh").read_bytes()
+    m6["README.txt"] = (
+        "PrismaNative M6: real CPU cloud-cell preprocessing + fewer cloud side walls.\n"
+        "CPU cloud effect requires this exact M6 filename selected in PrismaNative\n"
+        "settings at Minecraft launch; reload resources/restart after switching.\n"
+        "M6 cloud shader uses existing VulkanMod geometry and uniform ABI;\n"
+        "the shape is stylized, NOT true volumetric clouds or raymarching.\n"
+        "Water shares the terrain face normal, uses two waves and cheap sky tint.\n"
+        "No true water-scene reflection, depth refraction or gameplay changes.\n"
+        "M6 bloom has 4 post-passes and uses smaller low-resolution targets;\n"
+        "quality is adaptive from CPU frame pacing, not GPU timing.\n"
+        "Existing M4 short-range shadows remain; NO full moving-sun shadows.\n"
+        "Device screenshots and GPU frame timing remain mandatory for claims.\n"
+    ).encode("utf-8")
+    definitions["PrismaNative-EfficientAtmosphere-M6.zip"] = m6
     return definitions
 
 

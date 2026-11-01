@@ -5,6 +5,9 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import org.pad7.prismanative.post.BloomPassController;
+import org.pad7.prismanative.post.M6BloomController;
+import org.pad7.prismanative.cloud.CloudGridPatchPolicy;
+import org.pad7.prismanative.engine.EngineRuntime;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -23,6 +26,10 @@ public abstract class BloomGameRendererMixin {
             shift = At.Shift.AFTER), require = 0)
     private void prismaNative$postBloom(DeltaTracker deltaTracker, boolean renderLevel,
                                         CallbackInfo callback) {
-        BloomPassController.render(minecraft, resourcePool);
+        if (!EngineRuntime.bloomEnabled()) return;
+        if (CloudGridPatchPolicy.M6_PACK.equals(EngineRuntime.activePack()))
+            M6BloomController.render(minecraft, resourcePool);
+        else
+            BloomPassController.render(minecraft, resourcePool);
     }
 }
