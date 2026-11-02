@@ -65,7 +65,7 @@ jobs:
           import subprocess,json
           with zipfile.ZipFile(p) as z:
               resource_bytes=z.read('resources.arsc')
-          strings=subprocess.check_output(['strings','-el'],input=resource_bytes,text=True)
+          strings=subprocess.check_output(['strings','-el'],input=resource_bytes).decode('utf-8')
           configs=[v for v in strings.splitlines() if v.startswith('{"displayName":')]
           assert len(configs)==1, f'Compiled APK did not preserve JSON quotes: {strings!r}'
           cfg=json.loads(configs[0])
