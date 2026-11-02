@@ -37,7 +37,7 @@ jobs:
           path='freedreno-env-plugin/app/src/main/res/values/strings.xml'
           root=E.parse(path).getroot()
           s=root.find("./string[@name='renderer_config']").text.strip()
-          x=json.loads(s)
+          x=json.loads(s.replace(chr(92) + chr(34), chr(34)))
           assert x['rendererId']=='gallium_freedreno'
           assert x['rendererGLPath']=='libOSMesa_8.so'
           assert x['maxMCVer']=='26.2'
