@@ -47,6 +47,15 @@ jobs:
       - name: Build debug-signed Android APK
         working-directory: freedreno-env-plugin
         run: gradle --no-daemon :app:assembleDebug --stacktrace
+      - name: Copy signed APK artifact
+        run: cp freedreno-env-plugin/app/build/outputs/apk/debug/app-debug.apk Pad7-Freedreno-EnvFix-1.0-debug.apk
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pad7-Freedreno-EnvFix-1.0-Android-APK
+          path: Pad7-Freedreno-EnvFix-1.0-debug.apk
+          if-no-files-found: error
+          retention-days: 30
       - name: Validate actual signed APK
         run: |
           set -euxo pipefail
@@ -65,7 +74,7 @@ jobs:
           import subprocess,json
           with zipfile.ZipFile(p) as z:
               resource_bytes=z.read('resources.arsc')
-          strings=subprocess.check_output(['strings','-el'],input=resource_bytes).decode('utf-8')
+          strings=(subprocess.check_output(['strings','-el'],input=resource_bytes).decode('utf-8') + '\n' + subprocess.check_output(['strings'],input=resource_bytes).decode('utf-8'))
           configs=[v for v in strings.splitlines() if v.startswith('{"displayName":')]
           assert len(configs)==1, f'Compiled APK did not preserve JSON quotes: {strings!r}'
           cfg=json.loads(configs[0])
@@ -74,10 +83,3 @@ jobs:
           print('APK structure and compiled resource JSON validated.')
           PY
           cp "$APK" Pad7-Freedreno-EnvFix-1.0-debug.apk
-      - name: Upload installable APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Pad7-Freedreno-EnvFix-1.0-Android-APK
-          path: Pad7-Freedreno-EnvFix-1.0-debug.apk
-          if-no-files-found: error
-          retention-days: 30
