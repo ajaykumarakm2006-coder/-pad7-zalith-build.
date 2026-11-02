@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "pad7_native_vulkan_bridge",
+  "version": "0.1.0+mc26.3",
+  "name": "Pad7 Native Vulkan Bridge (26.3)",
+  "description": "One-time native Vulkan preference helper; NOT a VulkanMod port.",
+  "environment": "client",
+  "entrypoints": {"preLaunch": ["pad7.bridge.Pad7VulkanPreference"]},
+  "depends": {"fabricloader": ">=0.19.5", "minecraft": "26.3", "java": ">=25"}
+}
