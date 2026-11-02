@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pad7 Freedreno Env Fix</string>
+    <string name="renderer_config" translatable="false"><![CDATA[{"displayName":"Freedreno (Pad7 env fix)","rendererId":"gallium_freedreno","rendererGLPath":"libOSMesa_8.so","rendererEGLPath":"","dlopenLibPaths":[],"env":[{"type":"NormalEnv","key":"LIB_MESA_NAME","value":"libOSMesa_8.so"}],"minMCVer":null,"maxMCVer":"26.2"}]]></string>
+</resources>
