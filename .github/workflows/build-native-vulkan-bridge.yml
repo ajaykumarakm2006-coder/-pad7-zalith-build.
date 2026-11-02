@@ -1,0 +1,35 @@
+name: Build 26.3 native Vulkan bridge (NOT full VulkanMod)
+on:
+  push:
+    branches:
+      - pad7/vulkanmod-26.3-port-wip
+    paths:
+      - native-vulkan-bridge/**
+      - .github/workflows/build-native-vulkan-bridge.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bridge-jar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build Fabric prelaunch bridge
+        run: bash native-vulkan-bridge/build.sh
+      - name: Verify metadata and no compile-only stubs packed
+        run: |
+          jar tf native-vulkan-bridge/build/output/Pad7_NativeVulkan_26.3_Bridge_Experimental.jar | tee jar-index.txt
+          grep -Fxq fabric.mod.json jar-index.txt
+          grep -Fxq pad7/bridge/Pad7VulkanPreference.class jar-index.txt
+          ! grep -q 'net/fabricmc/loader' jar-index.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pad7-NativeVulkan-26.3-Bridge-EXPERIMENTAL-NOT-VulkanMod
+          path: native-vulkan-bridge/build/output/*.jar
+          if-no-files-found: error
+          retention-days: 30
