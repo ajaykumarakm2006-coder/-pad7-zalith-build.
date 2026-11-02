@@ -20,10 +20,13 @@ in vec2 texCoord;
 out vec4 fragColor;
 
 vec3 relativeWorld(float depth) {
-    // VulkanMod uses standard depth in the pinned default configuration.
-    vec4 clip = vec4(texCoord * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+    // Certified VulkanMod Matrix4fM uses JOML zZeroToOne=true.
+    // The inverse therefore expects Vulkan depth directly, not OpenGL 2*z-1.
+    // VulkanMod's remapped screenquad supplies top-origin texture UVs.
+    vec4 clip = vec4(texCoord.x * 2.0 - 1.0, 1.0 - texCoord.y * 2.0, depth, 1.0);
     vec4 world = InverseViewProjection * clip;
-    return world.xyz / max(abs(world.w), 1.0e-5);
+    float w = abs(world.w) < 1.0e-7 ? (world.w < 0.0 ? -1.0e-7 : 1.0e-7) : world.w;
+    return world.xyz / w;
 }
 
 float lightFalloff(vec3 position, vec4 lightSource) {
@@ -38,7 +41,9 @@ void main() {
     vec4 original = texture(SceneSampler, texCoord);
     vec3 shaded = original.rgb;
     float depth = texture(DepthSampler, texCoord).r;
-    bool worldSurface = depth < 0.995;
+    // Perspective geometry beyond ten blocks also has depth > 0.995.
+    // Only the clear-depth value is sky; retain distant submerged geometry.
+    bool worldSurface = depth < 0.999999;
     vec3 position = vec3(0.0);
     if (worldSurface && (Switches.z > 0.5 || Switches.w > 0.5)) {
         position = relativeWorld(depth);
@@ -55,7 +60,10 @@ void main() {
     if (Switches.z > 0.5 && CameraState.x > 0.5) {
         float distance = worldSurface ? clamp(length(position), 0.0, 70.0) : 70.0;
         float visibility = exp(-distance * 0.036);
-        vec3 waterMedium = vec3(0.055, 0.235, 0.31);
+        // Bound scattering by the existing scene brightness. A fixed aqua
+        // source would turn a pitch-black submerged cave into a glowing lake.
+        float sceneLight = max(shaded.r, max(shaded.g, shaded.b));
+        vec3 waterMedium = vec3(0.055, 0.235, 0.31) * sceneLight;
         shaded = mix(waterMedium, shaded * vec3(0.78, 0.93, 0.91), visibility);
         if (worldSurface && sunlight > 0.01) {
             vec3 normal = normalize(cross(dFdx(position), dFdy(position)) + vec3(1.0e-5));
@@ -66,7 +74,8 @@ void main() {
             float intensity = (caustic * caustic) * 0.045 * sunlight * upward;
             shaded += vec3(0.34, 0.81, 0.87) * intensity * visibility;
         }
-    } else if (worldSurface && Switches.w > 0.5) {
+    }
+    if (worldSurface && Switches.w > 0.5) {
         // Limited screen-space local illumination. Camera-relative CPU sources
         // are rebuilt in a small neighborhood. No shadow visibility test;
         // this is NOT a complete point-light shadow renderer.

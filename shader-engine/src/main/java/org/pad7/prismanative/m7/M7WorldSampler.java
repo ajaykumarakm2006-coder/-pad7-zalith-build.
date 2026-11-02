@@ -2,11 +2,13 @@ package org.pad7.prismanative.m7;
 
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.attribute.EnvironmentAttributes;
 import org.joml.Matrix4f;
 import org.joml.Vector3fc;
 import java.util.ArrayList;
@@ -26,7 +28,9 @@ public final class M7WorldSampler {
         public Frame { lights = List.copyOf(lights); }
     }
 
-    private final ArrayList<Light> cachedWorldLights = new ArrayList<>();
+    private record WorldLight(double x, double y, double z, float radius) {}
+    private final ArrayList<WorldLight> cachedWorldLights = new ArrayList<>();
+    private ClientLevel sampledLevel;
     private int framesSinceScan = 100;
     private int cachedX = Integer.MIN_VALUE, cachedY, cachedZ;
     private long scans;
@@ -36,19 +40,26 @@ public final class M7WorldSampler {
         return new float[]{v.x(), v.y(), v.z()};
     }
 
-    public Frame capture(Minecraft mc, M7Options options) {
+    public Frame capture(Minecraft mc, M7Options options, float partialTick, float fov) {
         Camera camera = mc.gameRenderer.getMainCamera();
         Vec3 pos = camera.position();
+        if (mc.level != sampledLevel) {
+            reset();
+            sampledLevel = mc.level;
+        }
         if (mc.level == null)
             return new Frame(-10f, -10f, 0f, 0f, 0f, 0f, 1f, new Matrix4f(),
                     List.of());
 
         long time = mc.level.getDayTime();
-        float rain = mc.level.getRainLevel(1.0f);
-        var sun = M7SunMath.at(time, mc.level.getSkyDarken(), rain);
+        float rain = mc.level.getRainLevel(partialTick);
+        // Use the same interpolated environment angle as Minecraft's sun disc,
+        // including dimension/datapack timelines, rather than a linear clock.
+        float sunDegrees = camera.attributeProbe().getValue(EnvironmentAttributes.SUN_ANGLE, partialTick);
+        var sun = M7SunMath.fromSkyAngle((float)Math.toRadians(sunDegrees),
+                mc.level.dimensionType().hasSkyLight() ? mc.level.getSkyDarken() : 15, rain);
         float width = Math.max(1, mc.getWindow().getWidth());
         float height = Math.max(1, mc.getWindow().getHeight());
-        float fov = Math.max(35f, Math.min(110f, mc.options.fov().get()));
         float[] sunUv = M7SunMath.project(sun,
                 values(camera.leftVector()), values(camera.upVector()),
                 values(camera.forwardVector()),
@@ -74,17 +85,21 @@ public final class M7WorldSampler {
                 int held = Math.max(itemLight(mc.player.getMainHandItem()),
                         itemLight(mc.player.getOffhandItem()));
                 if (held >= 6)
-                    visible.add(new Light(0.0f, -0.25f, -0.4f, held * 0.58f));
+                {
+                    var offset = M7CameraMath.heldLight(camera.upVector(), camera.forwardVector());
+                    visible.add(new Light(offset.x, offset.y, offset.z, held * 0.58f));
+                }
             }
-            for (Light light : cachedWorldLights) {
+            for (WorldLight light : cachedWorldLights) {
                 if (visible.size() >= 4) break;
-                visible.add(new Light(light.x() - (float)pos.x,
-                        light.y() - (float)pos.y, light.z() - (float)pos.z,
+                visible.add(new Light((float)(light.x() - pos.x),
+                        (float)(light.y() - pos.y), (float)(light.z() - pos.z),
                         light.radius()));
             }
         }
         boolean underwater = options.underwater() && camera.getFluidInCamera() == FogType.WATER;
-        return new Frame(sunUv[0], sunUv[1], sunUv[2], rain,
+        // Daylight must not turn off when the player looks away from the sun.
+        return new Frame(sunUv[0], sunUv[1], sun.strength(), rain,
                 underwater ? 1.0f : 0.0f,
                 Math.floorMod(time, 24000L) * 0.05f,
                 Math.max(0, Math.min(1, mc.level.getSkyDarken() / 15.0f)),
@@ -99,16 +114,17 @@ public final class M7WorldSampler {
     private void scanLights(Minecraft mc, int bx, int by, int bz, Vec3 camera) {
         scans++;
         cachedWorldLights.clear();
-        ArrayList<Light> found = new ArrayList<>();
+        ArrayList<WorldLight> found = new ArrayList<>();
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         for (int y = -4; y <= 4; y++) {
             for (int x = -6; x <= 6; x++) {
                 for (int z = -6; z <= 6; z++) {
                     p.set(bx + x, by + y, bz + z);
+                    if (!mc.level.hasChunkAt(p)) continue;
                     int emission = mc.level.getBlockState(p).getLightEmission();
                     if (emission < 7) continue;
-                    float cx = p.getX() + 0.5f, cy = p.getY() + 0.5f, cz = p.getZ() + 0.5f;
-                    found.add(new Light(cx, cy, cz, emission * 0.57f));
+                    double cx = p.getX() + 0.5, cy = p.getY() + 0.5, cz = p.getZ() + 0.5;
+                    found.add(new WorldLight(cx, cy, cz, emission * 0.57f));
                 }
             }
         }
@@ -122,4 +138,13 @@ public final class M7WorldSampler {
 
     public long scans() { return scans; }
     public int lastCandidates() { return lastCandidates; }
+
+    public void reset() {
+        cachedWorldLights.clear();
+        sampledLevel = null;
+        framesSinceScan = 100;
+        cachedX = Integer.MIN_VALUE;
+        cachedY = cachedZ = lastCandidates = 0;
+        scans = 0;
+    }
 }

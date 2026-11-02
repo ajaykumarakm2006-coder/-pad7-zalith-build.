@@ -31,7 +31,8 @@ public final class M7Controller {
 
     private M7Controller() {}
 
-    public static void render(Minecraft mc, GraphicsResourceAllocator allocator) {
+    public static void render(Minecraft mc, GraphicsResourceAllocator allocator,
+                              float partialTick, float fov) {
         if (failed || mc.level == null) return;
         try {
             if (options == null) {
@@ -66,7 +67,7 @@ public final class M7Controller {
                     LevelTargetBundle.MAIN_TARGETS);
             if (chain == null)
                 throw new IllegalStateException("Missing M7 post chain: " + selected);
-            var frame = WORLD.capture(mc, options);
+            var frame = WORLD.capture(mc, options, partialTick, fov);
             var passes = ((M7PostChainAccess)chain).prismaNative$getPasses();
             int uploads = M7PostUniformUpdater.update(passes, frame, options);
             if (uploads < 2)
@@ -115,5 +116,6 @@ public final class M7Controller {
         frames = lastNanos = cpuSubmittedNanos = cpuWorstNanos = 0;
         quality = "not-started";
         refreshedUniforms = 0;
+        WORLD.reset();
     }
 }

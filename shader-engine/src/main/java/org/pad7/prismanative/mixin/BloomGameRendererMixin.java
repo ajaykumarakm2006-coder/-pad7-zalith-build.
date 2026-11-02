@@ -3,6 +3,7 @@ package org.pad7.prismanative.mixin;
 import com.mojang.blaze3d.resource.CrossFrameResourcePool;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.GameRenderer;
 import org.pad7.prismanative.post.BloomPassController;
 import org.pad7.prismanative.post.M6BloomController;
@@ -22,6 +23,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class BloomGameRendererMixin {
     @Shadow @Final private Minecraft minecraft;
     @Shadow @Final private CrossFrameResourcePool resourcePool;
+    @Shadow private float getFov(Camera camera, float partialTick, boolean changingFov) {
+        throw new AssertionError("Mixin shadow");
+    }
 
     @Inject(method = "render", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/LevelRenderer;doEntityOutline()V",
@@ -29,8 +33,11 @@ public abstract class BloomGameRendererMixin {
     private void prismaNative$postBloom(DeltaTracker deltaTracker, boolean renderLevel,
                                         CallbackInfo callback) {
         if (!EngineRuntime.bloomEnabled()) return;
-        if (M7Options.PACK.equals(EngineRuntime.activePack()))
-            M7Controller.render(minecraft, resourcePool);
+        if (M7Options.PACK.equals(EngineRuntime.activePack())) {
+            float partialTick = deltaTracker.getGameTimeDeltaPartialTick(false);
+            M7Controller.render(minecraft, resourcePool, partialTick,
+                    getFov(minecraft.gameRenderer.getMainCamera(), partialTick, true));
+        }
         else if (CloudGridPatchPolicy.M6_PACK.equals(EngineRuntime.activePack()))
             M6BloomController.render(minecraft, resourcePool);
         else

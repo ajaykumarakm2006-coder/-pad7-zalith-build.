@@ -41,7 +41,7 @@ jobs:
         with:
           name: PrismaNativeEngine-1.0.0-alpha-Pad7-Integrated
           path: |
-            shader-engine/build/libs/PrismaNativeEngine-1.0.0-alpha-pad7-integrated1.jar
+            shader-engine/build/libs/PrismaNativeEngine-1.0.0-alpha-pad7-integrated2.jar
             shader-engine/dist/*.zip
             shader-engine/README.md
             shader-engine/THIRD_PARTY_NOTICES.md
@@ -51,4 +51,3 @@ jobs:
             shader-engine/build/spirv-validation.json
           if-no-files-found: error
           retention-days: 30
-

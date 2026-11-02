@@ -1,5 +1,26 @@
 # PrismaNative M7 Integrated Mobile — v1.0.0 alpha
 
+## Integrated2 continuation (2026-11-02)
+
+Corrects the renderer-specific zero-to-one depth convention and top-origin
+screenquad UVs, keeps distant geometry in depth effects, uses Minecraft's
+interpolated sun-disc angle and current FOV, rotates held lights with the camera,
+and resets cached local lights when changing worlds. Daylight grading no longer
+depends on whether the sun is in view. Underwater scattering is bounded by scene
+brightness and artificial fixed-sun water glints are removed. Light scans avoid
+unloaded chunks and retain double precision until making camera-relative offsets.
+
+Build evidence: ARM64 Gradle assemble/remap completed with dependency verification
+enabled; 20 targeted host JUnit/native-shaderc tests, 12 Python pack tests, loader
+checks and independent spirv-val validation of 39 modules passed. The full Gradle
+test task and Android rendered-pixel/FPS acceptance have not been completed.
+The renderer's bytecode and remapped screenquad were inspected on the Pad7.
+No gameplay or world files were changed. Test this candidate in a separate profile.
+
+Moving shadow maps, geometry reflections/refraction, shadowed dynamic lights and
+proper occluded volumetric cloud lighting remain unfinished. This is a combined
+development candidate, not completion of the full M7 renderer specification.
+
 **One integrated installation:** Minecraft Java 1.21.11 Fabric + one
 previously certified VulkanMod JAR + one PrismaNative M7 engine JAR +
 one `PrismaNative-Integrated-M7.zip` in `shaderpacks`. Select M7 in the
@@ -21,9 +42,10 @@ material meshes are rebuilt. Keep M6 in another instance as rollback.
 - **Underwater:** actual camera-fluid state selects depth-aware aqua
   absorption and modest screen-space caustics in the same post renderer.
 - **Sun rays:** screen-projected day/night sun with CPU camera transform;
-  a quarter-resolution pass samples Minecraft's depth buffer to create
+  a reduced-resolution pass samples Minecraft's depth buffer to create
   sky-occluded radial shafts. This is an approximation of volumetrics,
-  not raymarched fog. It assumes forward/standard depth; test on Pad7.
+  not raymarched fog. Uses the certified renderer's Vulkan zero-to-one depth
+  and top-origin texture UVs; rendered-pixel validation is still required.
 - **Nearby lights:** on the client/render thread, scans up to 1,521
   nearby block states every ~30 frames, keeping up to 4 closest luminous
   sources and optionally held light-emitting block items. Depth-based

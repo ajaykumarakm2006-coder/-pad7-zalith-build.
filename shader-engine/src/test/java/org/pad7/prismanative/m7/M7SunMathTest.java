@@ -4,6 +4,26 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class M7SunMathTest {
+    @Test void sunAboveCameraProjectsToUpperTextureHalf() {
+        var sun = new M7SunMath.Sun(0, 0.3f, -0.95f, 1);
+        var uv = M7SunMath.project(sun, new float[]{1,0,0},
+                new float[]{0,1,0}, new float[]{0,0,-1}, 1.2f, 1.5f);
+        assertEquals(0.5f, uv[0], 1e-6f);
+        assertTrue(uv[1] < 0.5f);
+        assertTrue(uv[2] > 0);
+    }
+    @Test void rendererSkyAnglesMatchSunDiscWithoutArtificialNorthwardTilt() {
+        var noon = M7SunMath.fromSkyAngle(0, 0, 0);
+        assertEquals(1, noon.up(), 1e-6f);
+        assertEquals(1, noon.strength(), 1e-6f);
+        assertEquals(0, noon.north());
+        var dawn = M7SunMath.fromSkyAngle(-(float)Math.PI/2, 0, 0);
+        assertEquals(1, dawn.east(), 1e-6f);
+        var dusk = M7SunMath.fromSkyAngle((float)Math.PI/2, 0, 0);
+        assertEquals(-1, dusk.east(), 1e-6f);
+        assertEquals(0, M7SunMath.fromSkyAngle((float)Math.PI, 0, 0).strength());
+        assertEquals(0, M7SunMath.fromSkyAngle(0, 15, 0).strength());
+    }
     @Test void noonAndMidnightRespectWorldClockAndSkyDarkening() {
         var noon = M7SunMath.at(6000, 0, 0);
         var night = M7SunMath.at(18000, 0, 0);

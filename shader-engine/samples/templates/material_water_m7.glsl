@@ -18,15 +18,11 @@ vec4 prismaShadeMaterial(vec4 color, vec3 p, vec3 fogRGB,
             float fresnel = clamp(1.0 - dot(n, view), 0.0, 1.0);
             float f2 = fresnel * fresnel;
             fresnel = f2 * f2 * fresnel;
-            vec3 sky = clamp(fogRGB * vec3(0.79, 0.99, 1.06)
-                           + vec3(0.014, 0.042, 0.083), 0.0, 1.0);
+            vec3 sky = clamp(fogRGB * vec3(0.79, 0.99, 1.06), 0.0, 1.0);
             float reflection = 0.11 + 0.43 * fresnel;
             vec3 reflected = mix(color.rgb, sky, reflection);
-            // Bounded shallow, visible sun glint. Never a full white layer.
-            const vec3 sun = vec3(0.31, 0.90, 0.30);
-            float spec = max(dot(reflect(-sun, n), view), 0.0);
-            spec *= spec; spec *= spec; spec *= spec; spec *= spec; spec *= spec;
-            reflected += vec3(0.21, 0.24, 0.27) * spec;
+            // Do not invent a fixed-position sun or an emissive night sheen.
+            // World-time sun parameters currently belong to the post graph.
             color.rgb = mix(color.rgb, clamp(reflected, 0.0, 1.0), top);
         }
     } else if (id == 4u) {
