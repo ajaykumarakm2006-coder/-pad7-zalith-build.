@@ -62,7 +62,16 @@ jobs:
               names=set(z.namelist())
               for n in ['AndroidManifest.xml','resources.arsc','classes.dex']:
                   assert n in names, f'missing {n}'
-          print('APK structure validated.')
+          import subprocess,json
+          with zipfile.ZipFile(p) as z:
+              resource_bytes=z.read('resources.arsc')
+          strings=subprocess.check_output(['strings','-el'],input=resource_bytes,text=True)
+          configs=[v for v in strings.splitlines() if v.startswith('{"displayName":')]
+          assert len(configs)==1, f'Compiled APK did not preserve JSON quotes: {strings!r}'
+          cfg=json.loads(configs[0])
+          assert cfg['rendererId']=='gallium_freedreno'
+          assert cfg['env']==[{'type':'NormalEnv','key':'LIB_MESA_NAME','value':'libOSMesa_8.so'}]
+          print('APK structure and compiled resource JSON validated.')
           PY
           cp "$APK" Pad7-Freedreno-EnvFix-1.0-debug.apk
       - name: Upload installable APK
