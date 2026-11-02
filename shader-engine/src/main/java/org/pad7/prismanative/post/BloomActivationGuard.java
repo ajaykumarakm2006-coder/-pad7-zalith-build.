@@ -16,7 +16,8 @@ public final class BloomActivationGuard {
 
     public BloomActivationGuard(Path gameDir, String markerName) {
         if (!"bloom-activation.pending".equals(markerName)
-                && !"m6-bloom-activation.pending".equals(markerName))
+                && !"m6-bloom-activation.pending".equals(markerName)
+                && !"m7-activation.pending".equals(markerName))
             throw new IllegalArgumentException("Unrecognized bloom marker");
         dir = gameDir.resolve("config/prismanative");
         marker = dir.resolve(markerName);

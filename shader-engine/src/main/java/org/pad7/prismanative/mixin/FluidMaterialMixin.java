@@ -1,6 +1,10 @@
 package org.pad7.prismanative.mixin;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Blocks;
+import net.vulkanmod.render.chunk.build.thread.BuilderResources;
+import org.pad7.prismanative.m7.M7Profile;
+import org.spongepowered.asm.mixin.Shadow;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
@@ -15,6 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Native water/lava ID from the fluid builder; glass stays untagged. */
 @Mixin(targets = "net.vulkanmod.render.chunk.build.renderer.FluidRenderer", remap = false)
 public abstract class FluidMaterialMixin {
+    @Shadow private BuilderResources resources;
     @Unique private int prismaNative$material = TerrainMaterialBits.NONE;
 
     // renderLiquid is called immediately before the renderer creates its
@@ -26,6 +31,22 @@ public abstract class FluidMaterialMixin {
         prismaNative$material = fluid.is(FluidTags.WATER) ? TerrainMaterialBits.WATER
                 : fluid.is(FluidTags.LAVA) ? TerrainMaterialBits.LAVA
                 : TerrainMaterialBits.NONE;
+        // Never reflect sky from water hidden under ice/solid covering.
+        // Samples the existing cached chunk-build region, not the live world.
+        if (prismaNative$material == TerrainMaterialBits.WATER
+                && M7Profile.selected() && resources != null) {
+            try {
+                BlockState above = resources.getRegion().getBlockState(position.above());
+                if (above.is(Blocks.ICE) || above.is(Blocks.PACKED_ICE)
+                        || above.is(Blocks.BLUE_ICE) || above.is(Blocks.FROSTED_ICE)
+                        || above.is(Blocks.GLASS) || above.is(Blocks.TINTED_GLASS)
+                        || above.canOcclude()) {
+                    prismaNative$material = TerrainMaterialBits.WATER_COVERED;
+                }
+            } catch (RuntimeException unavailableRegion) {
+                // Unknown neighbor => ordinary water, never crash chunk building.
+            }
+        }
     }
 
     @ModifyArg(

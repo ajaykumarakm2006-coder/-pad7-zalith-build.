@@ -14,7 +14,7 @@ class SamplePackTests(unittest.TestCase):
             a = build_samples.build(Path(first))
             b = build_samples.build(Path(second))
             self.assertEqual([p.name for p in a], [p.name for p in b])
-            self.assertEqual(9, len(a))
+            self.assertEqual(10, len(a))
             for left, right in zip(a, b):
                 self.assertEqual(hashlib.sha256(left.read_bytes()).digest(),
                                  hashlib.sha256(right.read_bytes()).digest())
@@ -118,6 +118,15 @@ class SamplePackTests(unittest.TestCase):
         self.assertIn(build_samples.SKY_ROOT + "atmosphere.glsl", e)
         self.assertIn(build_samples.TERRAIN_ROOT + "prisma/bloom_marker.glsl", e)
         self.assertIn(build_samples.TERRAIN_ROOT + "prisma/contact_shadow.glsl", e)
+
+    def test_m7_one_pack_contains_all_native_families(self):
+        p = build_samples.build_definitions()["PrismaNative-Integrated-M7.zip"]
+        self.assertIn(build_samples.TERRAIN_ROOT+"prisma/material_water.glsl",p)
+        self.assertIn("id == 4u",p[build_samples.TERRAIN_ROOT+"prisma/material_water.glsl"].decode())
+        self.assertIn(build_samples.SKY_ROOT+"atmosphere.glsl",p)
+        self.assertIn("cloudCoord",p[build_samples.CLOUD_ROOT+"clouds.fsh"].decode())
+        self.assertIn(build_samples.TERRAIN_ROOT+"prisma/bloom_marker.glsl",p)
+        self.assertIn("M7",p["README.txt"].decode())
 
     def test_each_archive_is_native_and_has_notices(self):
         with tempfile.TemporaryDirectory() as directory:

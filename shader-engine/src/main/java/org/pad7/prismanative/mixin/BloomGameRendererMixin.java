@@ -8,6 +8,8 @@ import org.pad7.prismanative.post.BloomPassController;
 import org.pad7.prismanative.post.M6BloomController;
 import org.pad7.prismanative.cloud.CloudGridPatchPolicy;
 import org.pad7.prismanative.engine.EngineRuntime;
+import org.pad7.prismanative.m7.M7Controller;
+import org.pad7.prismanative.m7.M7Options;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -27,7 +29,9 @@ public abstract class BloomGameRendererMixin {
     private void prismaNative$postBloom(DeltaTracker deltaTracker, boolean renderLevel,
                                         CallbackInfo callback) {
         if (!EngineRuntime.bloomEnabled()) return;
-        if (CloudGridPatchPolicy.M6_PACK.equals(EngineRuntime.activePack()))
+        if (M7Options.PACK.equals(EngineRuntime.activePack()))
+            M7Controller.render(minecraft, resourcePool);
+        else if (CloudGridPatchPolicy.M6_PACK.equals(EngineRuntime.activePack()))
             M6BloomController.render(minecraft, resourcePool);
         else
             BloomPassController.render(minecraft, resourcePool);

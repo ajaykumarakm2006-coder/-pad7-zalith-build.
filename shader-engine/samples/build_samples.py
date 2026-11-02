@@ -304,6 +304,40 @@ def build_definitions() -> dict[str, dict[str, bytes]]:
         "Device screenshots and GPU frame timing remain mandatory for claims.\n"
     ).encode("utf-8")
     definitions["PrismaNative-EfficientAtmosphere-M6.zip"] = m6
+
+    # M7: one integrated native shaderpack; configurable effects live inside
+    # the matching engine JAR, not separate packs the player must test.
+    m7 = dict(m6)
+    m7["prisma-pack.properties"] = (
+        "format=1\\ntarget=vulkanmod-terrain\\n"
+        "name=PrismaNative M7 Integrated Mobile\\n"
+        "description=Daylight correction, under-ice water, new clouds, dynamic scene post\\n"
+    ).replace("\\n", "\n").encode("utf-8")
+    for include, template in (
+        ("daylight_lighting.glsl", "daylight_lighting_m7.glsl"),
+        ("material_water.glsl", "material_water_m7.glsl"),
+        ("contact_shadow.glsl", "contact_shadow_m7.glsl"),
+    ):
+        m7[TERRAIN_ROOT + "prisma/" + include] = (TEMPLATES / template).read_bytes()
+    for stage in ("clouds.vsh", "clouds.fsh"):
+        m7[CLOUD_ROOT + stage] = (
+            TEMPLATES / ("clouds_m7." + stage.split(".")[-1])).read_bytes()
+    m7[SKY_ROOT + "atmosphere.glsl"] = (
+        TEMPLATES / "atmosphere_m7.glsl").read_bytes()
+    m7["README.txt"] = (
+        "M7: one integrated Android test profile with independent effect flags.\\n"
+        "New M7 world-space post uses main color and depth with updated CPU scene UBO.\\n"
+        "Rays are depth-occluded radial shafts, camera submersion applies underwater\\n"
+        "absorption/caustics, and four cached nearby sources give screen-space light.\\n"
+        "True raytraced lights or GPU light-depth shadow maps are NOT present.\\n"
+        "Water covered by ice/glass is explicitly unreflective; normal surface\\n"
+        "has cheap sky Fresnel, not reflected buildings. Day/night base uses\\n"
+        "the original Minecraft lightmap, not an artificial constant sun.\\n"
+        "Clouds use CPU alpha shaping and wavy cloud tops, not volumetric clouds.\\n"
+        "Restart after selecting the pack for cloud/sky/material changes.\\n"
+        "Check M7 logs for depth/UBO compatibility before trusting GPU visuals.\\n"
+    ).replace("\\n", "\n").encode("utf-8")
+    definitions["PrismaNative-Integrated-M7.zip"] = m7
     return definitions
 
 

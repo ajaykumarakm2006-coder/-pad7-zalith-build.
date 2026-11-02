@@ -4,6 +4,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import org.pad7.prismanative.backend.vulkanmod.VulkanModMixinPlugin;
 import org.pad7.prismanative.engine.CpuWorkScheduler;
+import org.pad7.prismanative.m7.M7Controller;
 import org.pad7.prismanative.post.M6BloomController;
 
 import java.io.IOException;
@@ -30,7 +31,7 @@ public final class EnvironmentReport {
                              boolean bloomSelected) {
         JsonObject report = new JsonObject();
         report.addProperty("schema", 1);
-        report.addProperty("engine", "PrismaNative M6 efficient clouds/water/bloom");
+        report.addProperty("engine", "PrismaNative M7 integrated scene/underwater/rays/local lights");
         report.addProperty("minecraftTarget", "1.21.11");
         report.addProperty("java", System.getProperty("java.version", "unknown"));
         report.addProperty("os", System.getProperty("os.name", "unknown"));
@@ -55,6 +56,13 @@ public final class EnvironmentReport {
         report.addProperty("m6BloomCpuSubmitMaxMs", M6BloomController.worstSubmitMs());
         report.addProperty("m6LastFrameIntervalMs", M6BloomController.frameIntervalMs());
         report.addProperty("gpuEffectTimingAvailable", false);
+        report.addProperty("m7PostStatus", M7Controller.status());
+        report.addProperty("m7PostFrames", M7Controller.frames());
+        report.addProperty("m7SceneUniformUploads", M7Controller.updatedUniforms());
+        report.addProperty("m7LocalLightScans", M7Controller.localLightScans());
+        report.addProperty("m7LocalLightCandidates", M7Controller.localLightCandidates());
+        report.addProperty("m7PostCpuSubmitMeanMs", M7Controller.meanSubmitMs());
+        report.addProperty("m7PostCpuSubmitMaxMs", M7Controller.worstSubmitMs());
         report.addProperty("gpuRenderingValidation", "not_run_by_this_report");
         Path directory = gameDir.resolve("config/prismanative");
         try {

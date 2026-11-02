@@ -10,7 +10,7 @@ class TerrainMaterialBitsTest {
                 // Vanilla packed light uses bits 4..7 and 20..23.
                 int packed = (sky << 20) | (block << 4);
                 int original = TerrainMaterialBits.compressLight(packed);
-                for (int material = 0; material <= 3; material++) {
+                for (int material = 0; material <= 4; material++) {
                     int tagged = TerrainMaterialBits.compressLight(
                             TerrainMaterialBits.encode(packed, material));
                     assertEquals(TerrainMaterialBits.lightMapX(original),

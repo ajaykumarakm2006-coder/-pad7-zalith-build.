@@ -1,0 +1,302 @@
+{
+  "targets": {
+    "glow_a": {
+      "width": 544,
+      "height": 364
+    },
+    "glow_b": {
+      "width": 544,
+      "height": 364
+    },
+    "shafts": {
+      "width": 480,
+      "height": 320
+    },
+    "composite": {}
+  },
+  "passes": [
+    {
+      "vertex_shader": "minecraft:core/screenquad",
+      "fragment_shader": "prismanative:post/bloom_selective_bright",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "minecraft:main",
+          "bilinear": true
+        }
+      ],
+      "output": "glow_a"
+    },
+    {
+      "vertex_shader": "minecraft:core/screenquad",
+      "fragment_shader": "prismanative:post/bloom_compact_blur",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "glow_a",
+          "bilinear": true
+        }
+      ],
+      "output": "glow_b"
+    },
+    {
+      "vertex_shader": "minecraft:core/screenquad",
+      "fragment_shader": "prismanative:post/m7_sun_shafts",
+      "inputs": [
+        {
+          "sampler_name": "Depth",
+          "target": "minecraft:main",
+          "bilinear": false,
+          "use_depth_buffer": true
+        }
+      ],
+      "output": "shafts",
+      "uniforms": {
+        "M7Scene": [
+          {
+            "name": "SunAndRain",
+            "type": "vec4",
+            "value": [
+              0.5,
+              0.5,
+              0,
+              0
+            ]
+          },
+          {
+            "name": "CameraState",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              1,
+              0.68
+            ]
+          },
+          {
+            "name": "Switches",
+            "type": "vec4",
+            "value": [
+              1,
+              1,
+              1,
+              1
+            ]
+          },
+          {
+            "name": "InverseViewProjection",
+            "type": "matrix4x4",
+            "value": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          },
+          {
+            "name": "Light0",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "name": "Light1",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "name": "Light2",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "name": "Light3",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "vertex_shader": "minecraft:core/screenquad",
+      "fragment_shader": "prismanative:post/m7_integrated_composite",
+      "inputs": [
+        {
+          "sampler_name": "Scene",
+          "target": "minecraft:main",
+          "bilinear": true
+        },
+        {
+          "sampler_name": "Glow",
+          "target": "glow_b",
+          "bilinear": true
+        },
+        {
+          "sampler_name": "Rays",
+          "target": "shafts",
+          "bilinear": true
+        },
+        {
+          "sampler_name": "Depth",
+          "target": "minecraft:main",
+          "bilinear": false,
+          "use_depth_buffer": true
+        }
+      ],
+      "output": "composite",
+      "uniforms": {
+        "M7Scene": [
+          {
+            "name": "SunAndRain",
+            "type": "vec4",
+            "value": [
+              0.5,
+              0.5,
+              0,
+              0
+            ]
+          },
+          {
+            "name": "CameraState",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              1,
+              0.68
+            ]
+          },
+          {
+            "name": "Switches",
+            "type": "vec4",
+            "value": [
+              1,
+              1,
+              1,
+              1
+            ]
+          },
+          {
+            "name": "InverseViewProjection",
+            "type": "matrix4x4",
+            "value": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          },
+          {
+            "name": "Light0",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "name": "Light1",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "name": "Light2",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "name": "Light3",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "vertex_shader": "minecraft:core/screenquad",
+      "fragment_shader": "minecraft:post/blit",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "composite",
+          "bilinear": true
+        }
+      ],
+      "output": "minecraft:main",
+      "uniforms": {
+        "BlitConfig": [
+          {
+            "name": "ColorModulate",
+            "type": "vec4",
+            "value": [
+              1,
+              1,
+              1,
+              1
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

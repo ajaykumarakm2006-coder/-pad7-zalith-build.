@@ -15,6 +15,7 @@ public final class TerrainMaterialBits {
     public static final int WATER = 1;
     public static final int LAVA = 2;
     public static final int EMISSIVE = 3;
+    public static final int WATER_COVERED = 4; // M7: beneath ice or occluding solid; no sky reflection
     public static final int MASK = 0xF;
     public static final int SHADOW_MASK = 0xF << 16; // compressed bits 8..11
 
@@ -22,7 +23,7 @@ public final class TerrainMaterialBits {
 
     /** Input is the original 32-bit packed Minecraft light, prior to compression. */
     public static int encode(int light, int material) {
-        if (material < NONE || material > EMISSIVE) {
+        if (material < NONE || material > WATER_COVERED) {
             throw new IllegalArgumentException("Unsupported material ID: " + material);
         }
         return (light & ~MASK) | material;

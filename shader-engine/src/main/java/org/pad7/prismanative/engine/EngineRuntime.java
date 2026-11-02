@@ -8,6 +8,9 @@ import org.pad7.prismanative.diagnostics.EnvironmentReport;
 import org.pad7.prismanative.pack.NativePackLoader;
 import org.pad7.prismanative.post.BloomPassController;
 import org.pad7.prismanative.post.M6BloomController;
+import org.pad7.prismanative.m7.M7Controller;
+import org.pad7.prismanative.m7.M7Options;
+import org.pad7.prismanative.m7.M7Profile;
 import org.pad7.prismanative.settings.EngineSettings;
 
 import java.io.IOException;
@@ -240,6 +243,8 @@ public final class EngineRuntime {
         if (!ready) return stock;
         Generation active = SESSION.active();
         if (active == null || active.clouds() == null) return stock;
+        if (M7Options.PACK.equals(active.settings().pack()) && !M7Profile.cloudsEnabled())
+            return stock;
         try {
             VulkanModBackend.preflight(active.clouds());
             cloudBindSelections++;
@@ -279,6 +284,7 @@ public final class EngineRuntime {
         VulkanModBackend.destroyAllNow();
         BloomPassController.onRendererShutdown();
         M6BloomController.shutdown();
+        M7Controller.shutdown();
         ready = false;
         usedThisFrame = false;
         contactShadowPackReady = false;

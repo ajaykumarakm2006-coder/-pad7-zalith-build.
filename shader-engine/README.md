@@ -1,3 +1,92 @@
+# PrismaNative M7 Integrated Mobile — v1.0.0 alpha
+
+**One integrated installation:** Minecraft Java 1.21.11 Fabric + one
+previously certified VulkanMod JAR + one PrismaNative M7 engine JAR +
+one `PrismaNative-Integrated-M7.zip` in `shaderpacks`. Select M7 in the
+PrismaNative menu, exit completely, then restart so cloud and terrain
+material meshes are rebuilt. Keep M6 in another instance as rollback.
+
+## Implemented in this integrated developer build
+
+- **Night lighting:** removes M6's fixed-direction terrain brightness
+  bonus. Keeps Minecraft/VulkanMod's vanilla lightmap responsible for
+  block lighting, night vision, and sky-darkening. Minecraft settings
+  such as Gamma or other fullbright mods can still defeat darkness.
+  A CPU world-clock/wetness sun factor drives M7's post warmth and shafts.
+- **Water/ice:** chunk builder tags water covered by ice, glass or solid
+  overhead with material 4, so it does not receive a fabricated sky
+  reflection. Uncovered upper surface only gets bounded sky Fresnel and
+  two light waves. Preserves atlas UV, alpha, actual liquid movement and
+  game rules. **True object reflections and refraction not implemented.**
+- **Underwater:** actual camera-fluid state selects depth-aware aqua
+  absorption and modest screen-space caustics in the same post renderer.
+- **Sun rays:** screen-projected day/night sun with CPU camera transform;
+  a quarter-resolution pass samples Minecraft's depth buffer to create
+  sky-occluded radial shafts. This is an approximation of volumetrics,
+  not raymarched fog. It assumes forward/standard depth; test on Pad7.
+- **Nearby lights:** on the client/render thread, scans up to 1,521
+  nearby block states every ~30 frames, keeping up to 4 closest luminous
+  sources and optionally held light-emitting block items. Depth-based
+  screen-space falloff adds a local warm glow. This is a **screen-space
+  approximation without shadow visibility tests**, not a complete
+  physically accurate dynamic point-light system. No world lightmap
+  alterations or server changes.
+- **Clouds:** CPU atlas edge-alpha softening on resource reload,
+  reduced internal cloud side walls, native vertex top displacement
+  and inexpensive warm/cool shading. **Not true volumetric clouds.**
+- **Bloom:** shares the M7 scene composite, with low-resolution blur
+  targets and per-frame CPU scene uniforms. Balanced/Lite switches by
+  CPU frame pacing; the HUD is rendered later and stays sharp.
+- **Debug:** scene uniform uploads, light-scan counters, post CPU
+  submission timing, selected tier in the environment report.
+  CPU submit time is **not GPU rendering time**.
+
+## Per-effect controls — no separate build necessary
+
+Create `config/prismanative/m7-effects.properties`:
+
+```properties
+bloom=true
+sunRays=true
+underwater=true
+localLights=true
+clouds=true
+intensity=0.68
+```
+
+All values are optional; restart for configuration updates. Cloud
+preprocessing is selected at game startup; it cannot be safely changed
+for already-built chunks without a resource reload/restart.
+
+## Safety and known limitations
+
+M7 post uniform buffers are modified only via the same GPU command
+encoder used by Minecraft, on the renderer thread, after adding
+COPY_DST usage to M7-owned custom uniform buffers. VulkanMod's driver
+must support reading depth in the post graph. Any exception disables
+the M7 post for the session, retaining the normal world render.
+An interrupted activation leaves
+`config/prismanative/m7-activation.pending` and starts next time in
+safe mode. Delete that exact marker only if you intentionally want
+another test after inspecting a crash log.
+
+No controls, gameplay logic, physics, UI or world data are modified.
+A proper terrain shadow-depth pass with a moving sun, shadowed dynamic
+lights, screen-space reflections of scene geometry, and deep underwater
+refraction are **not implemented in this first M7 integrated branch**.
+Do not claim those effects as delivered.
+
+## Acceptance test — one tablet test cycle
+
+Run daylight/sunset/night at the same camera location as M6, view
+a torch in a cave, inspect an ice-covered lake, dive underwater and
+watch the sky near sunrise. Save `latest.log`, the report under
+`config/prismanative/environment-report.json`, a screen recording
+and comparable GPU frame-time data. CI compilation/spirv-val cannot
+validate the actual Adreno image or GPU efficiency.
+
+---
+
 # PrismaNative M6 — Efficient Atmosphere (Android 1.21.11)
 
 This is a **real implementation branch**, not a design proposal.
