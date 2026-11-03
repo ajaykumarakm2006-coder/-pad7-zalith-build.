@@ -1,0 +1,178 @@
+diff --git a/LWJGL/3.3.3/src/main/java/org/lwjgl/glfw/GLFW.java b/LWJGL/3.3.3/src/main/java/org/lwjgl/glfw/GLFW.java
+index 40af4ed..c0420bf 100644
+--- a/LWJGL/3.3.3/src/main/java/org/lwjgl/glfw/GLFW.java
++++ b/LWJGL/3.3.3/src/main/java/org/lwjgl/glfw/GLFW.java
+@@ -1049,16 +1049,17 @@ public class GLFW
+     }
+ 
+     public static void glfwSetTime(double time) {
+-        mGLFWInitialTime = System.nanoTime() - (long) time;
++        mGLFWInitialTime = System.nanoTime() - (long) (time * 1_000_000_000.0);
+     }
+ 
+     public static long glfwGetTimerValue() {
+-        return System.currentTimeMillis();
++        // GLFW performance counter: monotonically increasing nanoseconds.
++        return System.nanoTime();
+     }
+ 
+     public static long glfwGetTimerFrequency() {
+-        // FIXME set correct value!!
+-        return 60;
++        // System.nanoTime() provides 1e9 ticks per second.
++        return 1_000_000_000L;
+     }
+ 
+     // GLFW Window functions
+diff --git a/LWJGL/3.4.1/src/main/java/org/lwjgl/glfw/GLFW.java b/LWJGL/3.4.1/src/main/java/org/lwjgl/glfw/GLFW.java
+index ad67cc3..2b1dd24 100644
+--- a/LWJGL/3.4.1/src/main/java/org/lwjgl/glfw/GLFW.java
++++ b/LWJGL/3.4.1/src/main/java/org/lwjgl/glfw/GLFW.java
+@@ -1095,16 +1095,17 @@ public class GLFW
+     }
+ 
+     public static void glfwSetTime(double time) {
+-        mGLFWInitialTime = System.nanoTime() - (long) time;
++        mGLFWInitialTime = System.nanoTime() - (long) (time * 1_000_000_000.0);
+     }
+ 
+     public static long glfwGetTimerValue() {
+-        return System.currentTimeMillis();
++        // GLFW performance counter: monotonically increasing nanoseconds.
++        return System.nanoTime();
+     }
+ 
+     public static long glfwGetTimerFrequency() {
+-        // FIXME set correct value!!
+-        return 60;
++        // System.nanoTime() provides 1e9 ticks per second.
++        return 1_000_000_000L;
+     }
+ 
+     // GLFW Window functions
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/launch/GameLauncher.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/launch/GameLauncher.kt
+index 717d8cd..7e1e4c1 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/launch/GameLauncher.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/launch/GameLauncher.kt
+@@ -194,6 +194,16 @@ class GameLauncher(
+ 
+     override fun getLogFile(): File = version.getLatestLog()
+ 
++    // Auto-enable only for a Fabric instance containing a VulkanMod JAR.
++    // This does not alter other profiles or require changing renderer selection.
++    private fun isVulkanModInstance(): Boolean {
++        val mods = File(version.getVersionPath(), "mods")
++        return mods.listFiles()?.any { entry ->
++            entry.isFile && entry.extension.equals("jar", ignoreCase = true) &&
++                entry.name.contains("vulkanmod", ignoreCase = true)
++        } == true
++    }
++
+     override fun initEnv(screenSize: IntSize): MutableMap<String, String> {
+         val envMap = super.initEnv(screenSize)
+ 
+@@ -208,6 +218,10 @@ class GameLauncher(
+         if (Renderers.isCurrentRendererValid()) {
+             setRendererEnv(envMap, version, configuredRendererEnv)
+         }
++        if (isVulkanModInstance()) {
++            envMap["POJAV_VULKAN_NO_EAGER_GL"] = "1"
++            Logger.info(TAG, "Pad7 Vulkan-first: VulkanMod detected")
++        }
+         envMap["ZALITH_VERSION_CODE"] = BuildConfig.VERSION_CODE.toString()
+ 
+         //lwjgl3ify 实例：注入 XDG 数据目录兜底，避免其向不存在的 ~/.local/share
+@@ -222,6 +236,12 @@ class GameLauncher(
+ 
+     override fun dlopenEngine() {
+         super.dlopenEngine()
++        if (isVulkanModInstance()) {
++            // Do not eagerly dlopen Freedreno/Zink: VulkanMod uses native Vulkan.
++            // Retain -Dorg.lwjgl.opengl.libname for compatibility/on-demand GL calls.
++            Logger.info(TAG, "Pad7 Vulkan-first: skipping eager GL renderer load")
++            return
++        }
+         appendTitle("DLOPEN Renderer")
+ 
+         //声音引擎加载后，dlopen渲染器的库
+diff --git a/ZalithLauncher/src/main/jni/egl_bridge.c b/ZalithLauncher/src/main/jni/egl_bridge.c
+index 74b1a47..9b1bbc7 100644
+--- a/ZalithLauncher/src/main/jni/egl_bridge.c
++++ b/ZalithLauncher/src/main/jni/egl_bridge.c
+@@ -48,6 +48,11 @@ struct PotatoBridge potatoBridge;
+ // MC 最近一次请求的交换间隔；-1 表示尚未请求
+ static int lastSwapInterval = -1;
+ 
++// For VulkanMod instances, GLFW_NO_API should not bring up Mesa/OpenGL first.
++// OpenGL still initializes on demand if a GL context is requested.
++static bool pad7DeferredGL = false;
++static bool pad7GLInitialized = false;
++
+ void* loadTurnipVulkan(const char* driver_path, const char* native_dir, const char* cache_dir);
+ void calculateFPS();
+ 
+@@ -86,7 +91,7 @@ JNIEXPORT void JNICALL Java_com_movtery_zalithlauncher_bridge_ZLBridge_setupBrid
+     // 生产者状态会随新窗口重置，若不重新应用，MC 不会再次发起交换间隔调用，帧率会退回锁定在屏幕刷新率
+     bool windowRecreated = pojav_environ->pojavWindow != NULL;
+     pojav_environ->pojavWindow = ANativeWindow_fromSurface(env, surface);
+-    if (windowRecreated && pojav_environ->config_renderer != RENDERER_VULKAN) {
++    if (windowRecreated && (!pad7DeferredGL || pad7GLInitialized) && pojav_environ->config_renderer != RENDERER_VULKAN) {
+         if (lastSwapInterval >= 0) setNativeWindowSwapInterval(pojav_environ->pojavWindow, lastSwapInterval);
+         else if (!getenv("POJAV_VSYNC_IN_ZINK")) setNativeWindowSwapInterval(pojav_environ->pojavWindow, 0);
+     }
+@@ -99,6 +104,10 @@ Java_com_movtery_zalithlauncher_bridge_ZLBridge_releaseBridgeWindow(ABI_COMPAT J
+ }
+ 
+ EXTERNAL_API void* pojavGetCurrentContext() {
++    if (pad7DeferredGL && !pad7GLInitialized)
++        return NULL; // GL bridge has not been initialized
++    if (pojav_environ->config_renderer == RENDERER_VULKAN)
++        return NULL; // GLFW_NO_API has no GL context
+     if (pojav_environ->config_renderer == RENDERER_VIRGL)
+         return virglGetCurrentContext();
+ 
+@@ -230,9 +239,19 @@ EXTERNAL_API int pojavInit() {
+     pojav_environ->savedHeight = ANativeWindow_getHeight(pojav_environ->pojavWindow);
+     ANativeWindow_setBuffersGeometry(pojav_environ->pojavWindow,pojav_environ->savedWidth,pojav_environ->savedHeight,AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM);
+     updateMonitorSize(pojav_environ->savedWidth, pojav_environ->savedHeight);
+-    pojavInitOpenGL();
++    const char* pad7Mode = getenv("POJAV_VULKAN_NO_EAGER_GL");
++    pad7DeferredGL = pad7Mode && strcmp(pad7Mode, "1") == 0;
++    pad7GLInitialized = false;
++    if (pad7DeferredGL) {
++        // GLFW will pick NO_API for VulkanMod, or fallback to GL at CreateContext.
++        pojav_environ->config_renderer = 0;
++        printf("Pad7 Vulkan-first: deferring OpenGL bridge\n");
++    } else {
++        pojavInitOpenGL();
++        pad7GLInitialized = true;
++    }
+     // 垂直同步开关关闭时主动切入异步模式，解除帧率对屏幕刷新率的锁定；开启时交由 MC 的交换间隔调用决定
+-    if (pojav_environ->config_renderer != RENDERER_VULKAN && !getenv("POJAV_VSYNC_IN_ZINK")) {
++    if (!pad7DeferredGL && pojav_environ->config_renderer != RENDERER_VULKAN && !getenv("POJAV_VSYNC_IN_ZINK")) {
+         setNativeWindowSwapInterval(pojav_environ->pojavWindow, 0);
+     }
+     return 1;
+@@ -247,6 +266,9 @@ EXTERNAL_API void pojavSetWindowHint(int hint, int value) {
+             // pojavInitVulkan();
+             break;
+         case GLFW_OPENGL_API: {
++            // An OpenGL request after GLFW_NO_API must re-enable GL fallback.
++            if (pad7DeferredGL && !pad7GLInitialized)
++                pojav_environ->config_renderer = 0;
+             const char *renderer = getenv("POJAV_RENDERER");
+             if (!strncmp("opengles", renderer, 8)) {
+                 pojav_environ->config_renderer = RENDERER_GL4ES;
+@@ -297,6 +319,13 @@ EXTERNAL_API void* pojavCreateContext(void* contextSrc) {
+     if (pojav_environ->config_renderer == RENDERER_VULKAN)
+         return (void *) pojav_environ->pojavWindow;
+ 
++    if (pad7DeferredGL && !pad7GLInitialized) {
++        printf("Pad7 Vulkan-first: initializing GL on explicit fallback\n");
++        pojavInitOpenGL();
++        pad7GLInitialized = true;
++        if (!getenv("POJAV_VSYNC_IN_ZINK"))
++            setNativeWindowSwapInterval(pojav_environ->pojavWindow, 0);
++    }
+     if (pojav_environ->config_renderer == RENDERER_VIRGL)
+         return virglCreateContext(contextSrc);
