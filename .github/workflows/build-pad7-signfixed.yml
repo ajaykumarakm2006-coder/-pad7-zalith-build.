@@ -1,0 +1,65 @@
+name: Build Pad7 VulkanFirst Corrected
+on:
+  push:
+    branches: [pad7-vulkan-first-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Configure Android SDK
+        run: |
+          echo "${ANDROID_HOME}/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+      - name: Install required native tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;25.2.9519653" || true
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/25.2.9519653" >> "$GITHUB_ENV"
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+      - name: Install cargo-ndk
+        run: |
+          curl -fsSL --retry 3 "https://github.com/bbqsrc/cargo-ndk/releases/download/v4.1.2/cargo-ndk-x86_64-unknown-linux-gnu-v4.1.2.tgz" |
+            tar -xz -C "$HOME/.cargo/bin" --strip-components=1
+      - name: Checkout and patch Zalith
+        run: |
+          git clone --depth 1 https://github.com/ZalithLauncher/ZalithLauncher2.git zalith
+          cd zalith
+          git fetch --depth 1 origin e4a73486df75bfef011a36cd1c9cad435306ae84
+          git checkout --detach FETCH_HEAD
+          git apply --check ../patches/Pad7_Zalith_2.8.1_VulkanFirst_GLFWTiming_v0.1.patch
+          git apply ../patches/Pad7_Zalith_2.8.1_VulkanFirst_GLFWTiming_v0.1.patch
+      - name: Configure experimental debug variant
+        working-directory: zalith
+        run: |
+          printf '\nlauncher_app_name=Pad7 Vulkan First\nlauncher_name=Pad7VulkanFirst\nlauncher_short_name=Pad7VK\nlauncher_version_code=200048\nlauncher_version_name=2.8.1-pad7\nurl_home=https://github.com/ZalithLauncher/ZalithLauncher2\ndefault_store_password=android\ndefault_key_password=android\n' >> gradle.properties
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("ZalithLauncher/build.gradle.kts")
+          s=p.read_text()
+          x='signingConfig = signingConfigs.getByName("debugBuild")'
+          assert s.count(x)==1
+          p.write_text(s.replace(x,'signingConfig = signingConfigs.getByName("debug")'))
+          PY
+      - name: Compile and package ARM64 APK
+        working-directory: zalith
+        run: |
+          chmod +x gradlew
+          ./gradlew :ZalithLauncher:assembleDebug -Darch=arm64 --no-daemon --stacktrace
+      - name: Publish debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pad7-VulkanFirst-2.8.1-ARM64-APK
+          path: zalith/ZalithLauncher/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
