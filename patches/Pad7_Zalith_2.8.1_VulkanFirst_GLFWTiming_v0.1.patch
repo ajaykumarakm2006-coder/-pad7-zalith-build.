@@ -176,3 +176,4 @@ index 74b1a47..9b1bbc7 100644
 +    }
      if (pojav_environ->config_renderer == RENDERER_VIRGL)
          return virglCreateContext(contextSrc);
+ 
