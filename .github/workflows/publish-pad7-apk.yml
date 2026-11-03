@@ -1,0 +1,57 @@
+name: Publish direct APK download
+
+on:
+  push:
+    branches:
+      - pad7-vulkan-first-build
+    paths:
+      - .github/workflows/publish-pad7-apk.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish-direct-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download successful signed APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 41614922883
+          name: Pad7-VulkanFirst-2.8.1-ARM64-APK
+          path: downloaded
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify and rename APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(downloaded/*.apk)
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one APK, got ${#apks[@]}"
+            find downloaded -type f
+            exit 1
+          fi
+          mkdir -p release
+          cp "${apks[0]}" "release/Pad7-Zalith-VulkanFirst-2.8.1-ARM64-debug.apk"
+          unzip -t "release/Pad7-Zalith-VulkanFirst-2.8.1-ARM64-debug.apk" | tail -n 1
+          sha256sum "release/Pad7-Zalith-VulkanFirst-2.8.1-ARM64-debug.apk" > "release/SHA256SUMS.txt"
+          ls -lh release/
+
+      - name: Publish APK directly as GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create pad7-vulkanfirst-2.8.1-debug-1 \
+            "release/Pad7-Zalith-VulkanFirst-2.8.1-ARM64-debug.apk" \
+            "release/SHA256SUMS.txt" \
+            --title "Pad7 Zalith 2.8.1 VulkanFirst ARM64 Experimental" \
+            --notes "Experimental Vulkan-first Zalith launcher build. This is a separately signed debug app. Do not uninstall your original Zalith launcher. APK is provided directly, no artifact ZIP extraction required." \
+            --prerelease \
+            --target pad7-vulkan-first-build
