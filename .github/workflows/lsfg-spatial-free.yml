@@ -40,9 +40,16 @@ jobs:
           test "$(git -C dxbc-source rev-parse HEAD:thirdparty/dxbc)" = f19b5a7a5c0e509f62c5d3518490e2f4a9367fdd
           cp -a dxbc-source/thirdparty/dxbc/. lsfg-vk-android/thirdparty/dxbc/
           test -f lsfg-vk-android/thirdparty/dxbc/CMakeLists.txt
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+          accept-android-sdk-licenses: true
       - name: Set up Android SDK
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+          command -v sdkmanager
+          sdkmanager --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+          test -f "$ANDROID_HOME/ndk/27.0.12077973/source.properties"
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
       - name: Compile APK
         working-directory: app-source
         run: |
