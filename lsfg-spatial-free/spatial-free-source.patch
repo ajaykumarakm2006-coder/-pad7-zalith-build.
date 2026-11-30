@@ -1,0 +1,457 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 2498f98..80aec3d 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -10,11 +10,11 @@ android {
+     ndkVersion = "27.0.12077973"
+ 
+     defaultConfig {
+-        applicationId = "com.lsfg.android"
++        applicationId = "com.lsfg.android.spatialfree"
+         minSdk = 29
+         targetSdk = 35
+         versionCode = 1
+-        versionName = "0.1.2"
++        versionName = "0.1.2-spatialfree-dev"
+ 
+         // ABI filtering is handled by the splits { abi } block below (which
+         // both restricts the build set to arm64-v8a/x86_64 and emits per-ABI
+diff --git a/app/src/main/cpp/lsfg_render_loop.cpp b/app/src/main/cpp/lsfg_render_loop.cpp
+index ee46299..d52c3b5 100644
+--- a/app/src/main/cpp/lsfg_render_loop.cpp
++++ b/app/src/main/cpp/lsfg_render_loop.cpp
+@@ -1296,13 +1296,13 @@ bool processRealFrameIntoSlot(const AhbImage &src, const AhbImage &dst) {
+     if (!gpuWantsPreLsfg()) {
+         return copyAhbImage(src, dst);
+     }
+-    noteGpuShaderPassPending();
+     const GpuPostProcessConfig gpuCfg{
+         .method = g.gpuMethod,
+         .sharpness = g.gpuSharpness,
+         .strength = g.gpuStrength,
+     };
+     if (g.gpuPost.process(g.vk, src, dst, gpuCfg)) {
++        noteGpuShaderPassPending();
+         return true;
+     }
+     LOGW("GPU pre-LSFG processing failed; falling back to Vulkan linear blit");
+@@ -2255,7 +2255,7 @@ int initRenderLoop(const char *cacheDir, const RenderLoopConfig &cfg) {
+     // framegen's generationCount is how many *extra* frames to interpolate per input
+     // pair. So generationCount = multiplier - 1, and we allocate that many output AHBs.
+     // (Mirrors lsfg-vk-android/src/context.cpp:80-81,101.)
+-    const int totalMult = cfg.multiplier > 1 ? cfg.multiplier : 2;
++    const int totalMult = 1; // Free spatial-only mode.
+     g.multiplier = totalMult - 1;  // generationCount = N extra frames per pair
+     g.performanceMode = cfg.performance;
+     g.framegenFp16 = cfg.framegenFp16;
+@@ -2391,15 +2391,9 @@ int initRenderLoop(const char *cacheDir, const RenderLoopConfig &cfg) {
+         }
+     }
+ 
+-    g.framegenInitOk = initFramegen(cacheDir);
+-    if (g.framegenInitOk) {
+-        if (!createFramegenContext()) {
+-            LOGE("createFramegenContext failed — running in capture-only mode (counter will stay at 0)");
+-            g.framegenCtxId = -1;
+-        }
+-    } else {
+-        g.framegenCtxId = -1;
+-    }
++    // Independent spatial filters do not need the proprietary shader cache.
++    g.framegenInitOk = false;
++    g.framegenCtxId = -1;
+ 
+     g.initialized = true;
+ 
+@@ -2421,7 +2415,7 @@ int initRenderLoop(const char *cacheDir, const RenderLoopConfig &cfg) {
+     // Tell the caller whether framegen is actually running. If not, Kotlin
+     // will keep the overlay up in mirror mode instead of routing the capture
+     // through a dead LSFG context.
+-    return (g.framegenCtxId >= 0) ? kOk : kRenderLoopFramegenDisabled;
++    return kOk; // Native spatial renderer is ready even without interpolation.
+ }
+ 
+ void setOutputSurface(ANativeWindow *win, uint32_t w, uint32_t h) {
+diff --git a/app/src/main/java/com/lsfg/android/FeatureFlags.kt b/app/src/main/java/com/lsfg/android/FeatureFlags.kt
+index 724df5d..9abda79 100644
+--- a/app/src/main/java/com/lsfg/android/FeatureFlags.kt
++++ b/app/src/main/java/com/lsfg/android/FeatureFlags.kt
+@@ -1,3 +1,3 @@
+ package com.lsfg.android
+ 
+-internal const val SHOW_IMAGE_QUALITY: Boolean = false
++internal const val SHOW_IMAGE_QUALITY: Boolean = true
+diff --git a/app/src/main/java/com/lsfg/android/prefs/LsfgPreferences.kt b/app/src/main/java/com/lsfg/android/prefs/LsfgPreferences.kt
+index e7976ce..876d7db 100644
+--- a/app/src/main/java/com/lsfg/android/prefs/LsfgPreferences.kt
++++ b/app/src/main/java/com/lsfg/android/prefs/LsfgPreferences.kt
+@@ -226,7 +226,7 @@ class LsfgPreferences(ctx: Context) {
+         dllUri = prefs.getString(KEY_DLL_URI, null),
+         dllDisplayName = prefs.getString(KEY_DLL_NAME, null),
+         shadersReady = prefs.getBoolean(KEY_SHADERS_READY, false),
+-        lsfgEnabled = prefs.getBoolean(KEY_LSFG_ENABLED, true),
++        lsfgEnabled = false, // Free spatial-only build; no proprietary frame generation.
+         multiplier = prefs.getInt(KEY_MULTIPLIER, 2).coerceIn(2, 8),
+         flowScale = prefs.getFloat(KEY_FLOW_SCALE, 1.0f).coerceIn(0.25f, 1.0f),
+         performanceMode = prefs.getBoolean(KEY_PERF, true),
+@@ -234,27 +234,27 @@ class LsfgPreferences(ctx: Context) {
+         antiArtifacts = prefs.getBoolean(KEY_ANTI_ARTIFACTS, false),
+         framegenFp16 = prefs.getBoolean(KEY_FRAMEGEN_FP16, false),
+         targetPackage = prefs.getString(KEY_TARGET, null),
+-        captureSource = CaptureSource.fromPref(prefs.getString(KEY_CAPTURE_SOURCE, null)),
++        captureSource = CaptureSource.fromPref(prefs.getString(KEY_CAPTURE_SOURCE, null)).let { if (it == CaptureSource.ROOT) CaptureSource.MEDIA_PROJECTION else it },
+         legalAccepted = prefs.getBoolean(KEY_LEGAL, false),
+         fpsCounterEnabled = prefs.getBoolean(KEY_FPS_COUNTER, false),
+         frameGraphEnabled = prefs.getBoolean(KEY_FRAME_GRAPH, false),
+         drawerEdge = DrawerEdge.fromPref(prefs.getString(KEY_DRAWER_EDGE, null)),
+         overlayMode = OverlayMode.fromPref(prefs.getString(KEY_OVERLAY_MODE, null)),
+-        npuPostProcessingEnabled = prefs.getBoolean(KEY_NPU_POST, false),
++        npuPostProcessingEnabled = false,
+         npuPostProcessingPreset = NpuPostProcessingPreset.fromPref(prefs.getString(KEY_NPU_PRESET, null)),
+         npuUpscaleFactor = prefs.getInt(KEY_NPU_UPSCALE, 1).coerceIn(1, 2),
+         npuAmount = prefs.getFloat(KEY_NPU_AMOUNT, 0.5f).coerceIn(0f, 1f),
+         npuRadius = prefs.getFloat(KEY_NPU_RADIUS, 1.0f).coerceIn(0.5f, 2.0f),
+         npuThreshold = prefs.getFloat(KEY_NPU_THRESHOLD, 0.0f).coerceIn(0f, 1f),
+         npuFp16 = prefs.getBoolean(KEY_NPU_FP16, true),
+-        cpuPostProcessingEnabled = prefs.getBoolean(KEY_CPU_POST, false),
++        cpuPostProcessingEnabled = false,
+         cpuPostProcessingPreset = CpuPostProcessingPreset.fromPref(prefs.getString(KEY_CPU_PRESET, null)),
+         cpuStrength = prefs.getFloat(KEY_CPU_STRENGTH, 0.5f).coerceIn(0f, 1f),
+         cpuSaturation = prefs.getFloat(KEY_CPU_SATURATION, 0.5f).coerceIn(0f, 1f),
+         cpuVibrance = prefs.getFloat(KEY_CPU_VIBRANCE, 0.0f).coerceIn(0f, 1f),
+         cpuVignette = prefs.getFloat(KEY_CPU_VIGNETTE, 0.0f).coerceIn(0f, 1f),
+-        gpuPostProcessingEnabled = prefs.getBoolean(KEY_GPU_POST, false),
+-        gpuPostProcessingStage = GpuPostProcessingStage.fromPref(prefs.getString(KEY_GPU_STAGE, null)),
++        gpuPostProcessingEnabled = prefs.getBoolean(KEY_GPU_POST, true),
++        gpuPostProcessingStage = GpuPostProcessingStage.BEFORE_LSFG,
+         gpuPostProcessingMethod = GpuPostProcessingMethod.fromPref(prefs.getString(KEY_GPU_METHOD, null)),
+         gpuUpscaleFactor = prefs.getFloat(KEY_GPU_UPSCALE, 1.0f).coerceIn(1.0f, 2.0f),
+         gpuSharpness = prefs.getFloat(KEY_GPU_SHARPNESS, 0.5f).coerceIn(0f, 1f),
+@@ -268,7 +268,7 @@ class LsfgPreferences(ctx: Context) {
+         vsyncSlackMs = prefs.getFloat(KEY_VSYNC_SLACK_MS, PacingDefaults.VSYNC_SLACK_MS).coerceIn(1.0f, 5.0f),
+         queueDepth = prefs.getInt(KEY_QUEUE_DEPTH, PacingDefaults.QUEUE_DEPTH).coerceIn(2, 6),
+         autoEnabledApps = decodeAutoEnabledApps(prefs.getString(KEY_AUTO_ENABLED_APPS, null)),
+-        trustedOverlay = prefs.getBoolean(KEY_TRUSTED_OVERLAY, false),
++        trustedOverlay = false,
+     )
+ 
+     fun getAutoEnabledApps(): Set<String> =
+diff --git a/app/src/main/java/com/lsfg/android/session/LsfgForegroundService.kt b/app/src/main/java/com/lsfg/android/session/LsfgForegroundService.kt
+index b467895..ff6558b 100644
+--- a/app/src/main/java/com/lsfg/android/session/LsfgForegroundService.kt
++++ b/app/src/main/java/com/lsfg/android/session/LsfgForegroundService.kt
+@@ -216,7 +216,8 @@ class LsfgForegroundService : Service() {
+ 
+     private fun handleStart(intent: Intent) {
+         val captureSource = CaptureSource.fromPref(intent.getStringExtra(EXTRA_CAPTURE_SOURCE))
+-        val isPrivilegedCapture = captureSource == CaptureSource.SHIZUKU || captureSource == CaptureSource.ROOT
++        if (captureSource == CaptureSource.ROOT) { stopSelf(); return }
++        val isPrivilegedCapture = captureSource == CaptureSource.SHIZUKU
+         runCatching { NativeBridge.setShizukuTimingEnabled(isPrivilegedCapture) }
+             .onFailure { LsfgLog.w(TAG, "setShizukuTimingEnabled($isPrivilegedCapture) failed", it) }
+         val usesMediaProjectionVideo = captureSource == CaptureSource.MEDIA_PROJECTION
+@@ -296,7 +297,7 @@ class LsfgForegroundService : Service() {
+             ShizukuCaptureEngine(this).also { engine ->
+                 engine.setErrorListener { msg ->
+                     LsfgLog.w(TAG, msg)
+-                    ov.updateStatus(msg)
++                    mainHandler.post { android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show(); stopSelf() }
+                 }
+             }
+         } else null
+@@ -330,7 +331,7 @@ class LsfgForegroundService : Service() {
+             cap?.frameGenBypass = true
+             runCatching { NativeBridge.setBypass(true) }
+                 .onFailure { LsfgLog.w(TAG, "initial setBypass failed", it) }
+-            ov.updateStatus("LSFG: bypass (raw capture)")
++            ov.updateStatus("Free spatial: frame generation disabled")
+         }
+         // NOTE: deferring the initial FPS-counter wiring until AFTER ov.show() —
+         // setFpsVisible() is a no-op when ov.fpsView hasn't been created yet,
+@@ -407,7 +408,7 @@ class LsfgForegroundService : Service() {
+                         cpuVibrance = cfg.cpuVibrance,
+                         cpuVignette = cfg.cpuVignette,
+                         gpuPostProcessing = cfg.gpuPostProcessingEnabled,
+-                        gpuStage = cfg.gpuPostProcessingStage.nativeValue,
++                        gpuStage = 0,
+                         gpuMethod = cfg.gpuPostProcessingMethod.nativeValue,
+                         gpuUpscaleFactor = cfg.gpuUpscaleFactor,
+                         gpuSharpness = cfg.gpuSharpness,
+@@ -433,7 +434,7 @@ class LsfgForegroundService : Service() {
+                         if (isPrivilegedCapture) {
+                             pendingPrivilegedVideoStart = ShizukuVideoStart(w, h, cfg)
+                         }
+-                        ov.updateStatus("LSFG: frame-gen active ${w}×${h} ×${cfg.multiplier}")
++                        ov.updateStatus("Free spatial: active ${w}×${h}")
+                         // If the user launched this session via the Benchmark
+                         // screen, hand control to BenchmarkController now that
+                         // framegen has reached steady state. The controller runs
+@@ -573,7 +574,7 @@ class LsfgForegroundService : Service() {
+             capture?.frameGenBypass = bypass
+             runCatching { NativeBridge.setBypass(bypass) }
+                 .onFailure { LsfgLog.w(TAG, "setBypass failed", it) }
+-            ov.updateStatus(if (bypass) "LSFG: bypass (raw capture)" else "LSFG: frame-gen active")
++            ov.updateStatus(if (bypass) "Free spatial: frame generation disabled" else "Free spatial: frame generation disabled")
+         }
+         dr.setStopOverlayListener {
+             LsfgLog.i(TAG, "Stop overlay requested from drawer")
+@@ -719,7 +720,7 @@ class LsfgForegroundService : Service() {
+                         cpuVibrance = cfg.cpuVibrance,
+                         cpuVignette = cfg.cpuVignette,
+                         gpuPostProcessing = cfg.gpuPostProcessingEnabled,
+-                        gpuStage = cfg.gpuPostProcessingStage.nativeValue,
++                        gpuStage = 0,
+                         gpuMethod = cfg.gpuPostProcessingMethod.nativeValue,
+                         gpuUpscaleFactor = cfg.gpuUpscaleFactor,
+                         gpuSharpness = cfg.gpuSharpness,
+@@ -753,7 +754,7 @@ class LsfgForegroundService : Service() {
+                         startShizukuVideo(shizukuCapture, reinitTarget, targetW, targetH, cfg)
+                         startRootVideo(rootCapture, reinitTarget, targetW, targetH, cfg)
+                         mainHandler.post {
+-                            ov.updateStatus("LSFG: ${lastSurfaceW}×${lastSurfaceH} ×${cfg.multiplier} flow=${"%.2f".format(cfg.flowScale)}")
++                            ov.updateStatus("Free spatial: active ${lastSurfaceW}×${lastSurfaceH}")
+                         }
+                     } else {
+                         LsfgLog.w(TAG, "reinit rc=$rc — framegen disabled, staying in mirror mode")
+diff --git a/app/src/main/java/com/lsfg/android/session/OverlayManager.kt b/app/src/main/java/com/lsfg/android/session/OverlayManager.kt
+index 33a81c1..f575dad 100644
+--- a/app/src/main/java/com/lsfg/android/session/OverlayManager.kt
++++ b/app/src/main/java/com/lsfg/android/session/OverlayManager.kt
+@@ -109,7 +109,7 @@ class OverlayManager(private val ctx: Context) {
+         //    those devices.
+         val prefs = LsfgPreferences(ctx).load()
+         val a11y = LsfgAccessibilityService.instance
+-        val useTrusted = prefs.trustedOverlay && a11y != null
++        val useTrusted = false
+         val hostCtx: Context = if (useTrusted) a11y!! else ctx
+         val wm = hostCtx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+         hostWindowManager = wm
+@@ -161,7 +161,8 @@ class OverlayManager(private val ctx: Context) {
+         // window as opaque black on VirtualDisplays (MediaProjection), making every
+         // captured frame black. Exclusion from capture is handled by installSkipScreenshot
+         // via the eSkipScreenshot SurfaceFlinger layer flag instead.
+-        val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
++        val flags = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
++                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+@@ -178,7 +179,7 @@ class OverlayManager(private val ctx: Context) {
+             gravity = Gravity.TOP or Gravity.START
+             x = 0
+             y = 0
+-            alpha = 1.0f
++            alpha = 0.70f
+             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                 layoutInDisplayCutoutMode =
+                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+@@ -190,17 +191,7 @@ class OverlayManager(private val ctx: Context) {
+                     or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                     or View.SYSTEM_UI_FLAG_FULLSCREEN
+                     or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
+-            // PRIVATE_FLAG_EXCLUDE_FROM_SCREEN_CAPTURE (0x00080000, API 31+): instructs
+-            // WMS to tell SurfaceFlinger to skip this window in VirtualDisplay/screenshot
+-            // composition at window-creation time — no SurfaceControl timing race.
+-            runCatching {
+-                val f = javaClass.getDeclaredField("privateFlags")
+-                f.isAccessible = true
+-                f.setInt(this, f.getInt(this) or 0x00080000)
+-                Log.i("lsfg-vk-loop", "privateFlags EXCLUDE_FROM_SCREEN_CAPTURE applied")
+-            }.onFailure {
+-                Log.d("lsfg-vk-loop", "privateFlags field unavailable: ${it.message}")
+-            }
++
+         }
+ 
+         // FrameLayout background stays transparent — TextureView composites into
+@@ -224,7 +215,7 @@ class OverlayManager(private val ctx: Context) {
+                 // true (ViewRootImpl.setView dispatches attachment synchronously) but
+                 // the SurfaceControl native handle is only assigned later during
+                 // relayoutWindow() — which completes before the first onSurfaceTextureAvailable.
+-                installSkipScreenshot(layout)
++                // Single-app MediaProjection is required; no private capture exclusion flags.
+ 
+                 // Pin the producer-side buffer size to the physical screen so the
+                 // VirtualDisplay's frames don't get scaled by the consumer.
+@@ -383,7 +374,7 @@ class OverlayManager(private val ctx: Context) {
+         // rendering it normally on the physical display.  This prevents the feedback
+         // loop where MediaProjection captures our overlay output instead of the live
+         // game when the overlay is opaque.
+-        installSkipScreenshot(layout)
++        // Use single-app capture only.
+ 
+         // Two complementary pass-through mechanisms — we install both because each
+         // is needed on a different subset of devices:
+@@ -396,8 +387,8 @@ class OverlayManager(private val ctx: Context) {
+         //      when (1) is silently rejected.
+         // We do NOT use FLAG_NOT_TOUCHABLE, which would re-enable the Android 12+
+         // 0.8-alpha clamp.
+-        insetsListener = installEmptyTouchableRegion(layout)
+-        internalInsetsListener = installEmptyInternalInsets(layout)
++        insetsListener = null
++        internalInsetsListener = null
+         root = layout
+         fpsView = fps
+         graphView = graph
+diff --git a/app/src/main/java/com/lsfg/android/ui/HomeScreen.kt b/app/src/main/java/com/lsfg/android/ui/HomeScreen.kt
+index ca54d7a..84fd52c 100644
+--- a/app/src/main/java/com/lsfg/android/ui/HomeScreen.kt
++++ b/app/src/main/java/com/lsfg/android/ui/HomeScreen.kt
+@@ -227,7 +227,7 @@ fun HomeScreen(nav: NavHostController) {
+         onDispose { Shizuku.removeRequestPermissionResultListener(listener) }
+     }
+ 
+-    val canStart = state.shadersReady && state.targetPackage != null
++    val canStart = state.targetPackage != null
+     val a11yEnabled = PermissionsHelper.isAccessibilityServiceEnabled(ctx)
+ 
+     Column(
+@@ -253,7 +253,7 @@ fun HomeScreen(nav: NavHostController) {
+                     color = MaterialTheme.colorScheme.onSurface,
+                 )
+                 Text(
+-                    text = "Frame generation via Vulkan",
++                    text = "Free Vulkan spatial filters",
+                     style = MaterialTheme.typography.bodySmall,
+                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                 )
+@@ -375,7 +375,7 @@ fun HomeScreen(nav: NavHostController) {
+                             "Ready to start in root capture mode. Frames are captured from the target UID with root privilege — no recording dialog."
+                         else ->
+                             "Ready to start. When Android asks what to share, choose the target app, not the entire screen."
+-                    } else "Complete steps 1 and 2 below to enable the session.",
++                    } else "Select a target app to enable the session.",
+                     style = MaterialTheme.typography.bodySmall,
+                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                     modifier = Modifier.fillMaxWidth(),
+@@ -456,25 +456,10 @@ fun HomeScreen(nav: NavHostController) {
+         // Steps — 5 cards grouped by concept (prerequisite → target → frame gen/pacing →
+         // image quality → display). Post-process accelerators (GPU/NPU/CPU) are no longer
+         // separate top-level steps; they share the "Image quality" screen.
+-        val dllStatus = if (state.shadersReady) StatusTone.Good
+-        else if (state.dllDisplayName != null) StatusTone.Warn
+-        else StatusTone.Neutral
+-        val dllLabel = if (state.shadersReady) "Ready"
+-        else if (state.dllDisplayName != null) "Pending"
+-        else "Required"
+-
+-        StepCard(
+-            number = 1,
+-            title = stringResource(R.string.nav_dll),
+-            subtitle = if (state.dllDisplayName != null)
+-                state.dllDisplayName!!
+-            else stringResource(R.string.dll_status_none),
+-            status = dllStatus,
+-            statusLabel = dllLabel,
+-            onClick = {
+-                if (!state.legalAccepted) nav.navigate(Routes.LEGAL) else nav.navigate(Routes.DLL)
+-            },
+-        )
++        LsfgCard {
++            Text("Free spatial mode — no DLL needed")
++            Text("Independent GPU filters only. No Lossless Scaling frame generation or internal game resolution change.")
++        }
+ 
+         StepCard(
+             number = 2,
+@@ -485,25 +470,6 @@ fun HomeScreen(nav: NavHostController) {
+             onClick = { nav.navigate(Routes.APP_PICKER) },
+         )
+ 
+-        val frameGenSummary = if (state.lsfgEnabled) {
+-            buildString {
+-                append("Multiplier ${state.multiplier}× · flow ${"%.2f".format(state.flowScale)}")
+-                if (state.performanceMode) append(" · perf")
+-                if (state.hdrMode) append(" · HDR")
+-                if (state.antiArtifacts) append(" · anti-artifacts")
+-            }
+-        } else {
+-            "Off — raw capture passthrough"
+-        }
+-        StepCard(
+-            number = 3,
+-            title = stringResource(R.string.nav_framegen_pacing),
+-            subtitle = frameGenSummary,
+-            status = if (state.lsfgEnabled) StatusTone.Good else StatusTone.Neutral,
+-            statusLabel = if (state.lsfgEnabled) "On" else "Off",
+-            onClick = { nav.navigate(Routes.PARAMS_FRAMEGEN_PACING) },
+-        )
+-
+         if (SHOW_IMAGE_QUALITY) {
+             val imageQualitySummary = buildString {
+                 val parts = mutableListOf<String>()
+@@ -661,9 +627,9 @@ private fun versionName(ctx: Context): String {
+ private const val SHIZUKU_PERMISSION_REQUEST = 6104
+ 
+ private fun gpuMethodLabel(m: com.lsfg.android.prefs.GpuPostProcessingMethod): String = when (m) {
+-    com.lsfg.android.prefs.GpuPostProcessingMethod.FSR1_EASU_RCAS -> "FSR1"
+-    com.lsfg.android.prefs.GpuPostProcessingMethod.AMD_CAS -> "CAS"
+-    com.lsfg.android.prefs.GpuPostProcessingMethod.NVIDIA_NIS -> "NIS"
++    com.lsfg.android.prefs.GpuPostProcessingMethod.FSR1_EASU_RCAS -> "FSR-style"
++    com.lsfg.android.prefs.GpuPostProcessingMethod.AMD_CAS -> "CAS-style"
++    com.lsfg.android.prefs.GpuPostProcessingMethod.NVIDIA_NIS -> "Contrast sharpen"
+     com.lsfg.android.prefs.GpuPostProcessingMethod.LANCZOS -> "Lanczos"
+     com.lsfg.android.prefs.GpuPostProcessingMethod.BICUBIC -> "Bicubic"
+     com.lsfg.android.prefs.GpuPostProcessingMethod.BILINEAR -> "Bilinear"
+diff --git a/app/src/main/java/com/lsfg/android/ui/ParamsScreen.kt b/app/src/main/java/com/lsfg/android/ui/ParamsScreen.kt
+index 9d455fd..9f2f403 100644
+--- a/app/src/main/java/com/lsfg/android/ui/ParamsScreen.kt
++++ b/app/src/main/java/com/lsfg/android/ui/ParamsScreen.kt
+@@ -665,15 +665,7 @@ fun OverlayDisplayScreen(nav: NavHostController) {
+                     label = { Text(stringResource(R.string.capture_mode_shizuku)) },
+                     modifier = Modifier.weight(1f),
+                 )
+-                FilterChip(
+-                    selected = state.captureSource == CaptureSource.ROOT,
+-                    onClick = {
+-                        prefs.setCaptureSource(CaptureSource.ROOT)
+-                        refreshConfigState(prefs)
+-                    },
+-                    label = { Text(stringResource(R.string.capture_mode_root)) },
+-                    modifier = Modifier.weight(1f),
+-                )
++
+             }
+         }
+ 
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 794c5a4..7c17025 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -1,12 +1,12 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="app_name">LSFG Android</string>
++    <string name="app_name">LSFG Spatial Free (dev)</string>
+     <string name="accessibility_service_label">LSFG Touch Passthrough</string>
+     <string name="accessibility_service_description">Forwards touch events from the LSFG overlay to the underlying app so you can interact with games while the frame-generation overlay is visible.</string>
+ 
+     <string name="notif_channel_session">LSFG Session</string>
+     <string name="notif_session_title">LSFG session active</string>
+-    <string name="notif_session_text">Frame generation overlay is running. Tap to stop.</string>
++    <string name="notif_session_text">Spatial filter overlay is running. Tap to stop.</string>
+ 
+     <string name="legal_title">Legal notice</string>
+     <string name="legal_warning_body"><![CDATA[
+@@ -134,9 +134,9 @@
+     <string name="gpu_stage_before_lsfg">Real frames first</string>
+     <string name="gpu_stage_after_lsfg">Final overlay frames</string>
+     <string name="param_gpu_method">GPU method</string>
+-    <string name="gpu_method_fsr1">FSR 1 EASU + RCAS</string>
+-    <string name="gpu_method_cas">AMD CAS</string>
+-    <string name="gpu_method_nis">NVIDIA NIS</string>
++    <string name="gpu_method_fsr1">FSR-style spatial filter</string>
++    <string name="gpu_method_cas">CAS-style adaptive sharpen</string>
++    <string name="gpu_method_nis">Contrast sharpen</string>
+     <string name="gpu_method_lanczos">Lanczos</string>
+     <string name="gpu_method_bicubic">Bicubic</string>
+     <string name="gpu_method_bilinear">Bilinear</string>
+@@ -189,7 +189,7 @@
+     <string name="perm_capture_denied">Screen capture was denied. LSFG cannot run without it.</string>
+ 
+     <string name="limitation_title">About this preview</string>
+-    <string name="limitation_body">On non-rooted Android, LSFG cannot be injected into another app\'s Vulkan context like on Linux. MediaProjection provides the standard capture path; Shizuku capture can use a privileged UID-filtered target path on supported builds and requires Shizuku with ADB or wireless debugging active. See the README for details.</string>
++    <string name="limitation_body">Free spatial filters use user-approved single-app MediaProjection or Shizuku target-app capture and a transparent overlay. No proprietary shaders, interpolation or game-internal resolution changes. Latency and image quality are unverified.</string>
+ 
+     <string name="a11y_info">Optional. LSFG renders at full opacity and forwards touches to the game without this service. Enable it only if you notice rendering issues on a specific device.</string>
+ 
