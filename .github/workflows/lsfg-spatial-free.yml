@@ -33,7 +33,13 @@ jobs:
           git -C app-source apply "$GITHUB_WORKSPACE/lsfg-spatial-free/spatial-free-source.patch"
           git clone https://github.com/FrankBarretta/lsfg-vk-android.git lsfg-vk-android
           git -C lsfg-vk-android checkout --detach b55b1820c81294b62c787384462eaef9bb6d6e7d
-          git -C lsfg-vk-android submodule update --init --recursive
+          # Original DXBC remote was removed; use the maintained public vendored copy.
+          git -C lsfg-vk-android submodule update --init --recursive thirdparty/pe-parse thirdparty/toml11 thirdparty/volk
+          git clone https://github.com/AlkaidLab/lsfg-vk-android-legacy.git dxbc-source
+          git -C dxbc-source checkout --detach d35751e42ca44e11c46c7c33243faf7f88087081
+          test "$(git -C dxbc-source rev-parse HEAD:thirdparty/dxbc)" = f19b5a7a5c0e509f62c5d3518490e2f4a9367fdd
+          cp -a dxbc-source/thirdparty/dxbc/. lsfg-vk-android/thirdparty/dxbc/
+          test -f lsfg-vk-android/thirdparty/dxbc/CMakeLists.txt
       - name: Set up Android SDK
         run: |
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
