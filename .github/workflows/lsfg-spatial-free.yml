@@ -1,0 +1,70 @@
+name: LSFG Spatial Free ARM64
+on:
+  push:
+    branches: [lsfg/spatial-free]
+    paths:
+      - 'lsfg-spatial-free/**'
+      - '.github/workflows/lsfg-spatial-free.yml'
+  pull_request:
+    branches: [lsfg/build-base]
+    paths:
+      - 'lsfg-spatial-free/**'
+      - '.github/workflows/lsfg-spatial-free.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Fetch pinned upstream source
+        run: |
+          git clone https://github.com/FrankBarretta/LSFG-Android-Application.git app-source
+          git -C app-source checkout --detach b84754199823615d32d65fe33ea59481dca88dcf
+          git -C app-source apply --check "$GITHUB_WORKSPACE/lsfg-spatial-free/spatial-free-source.patch"
+          git -C app-source apply "$GITHUB_WORKSPACE/lsfg-spatial-free/spatial-free-source.patch"
+          git clone https://github.com/FrankBarretta/lsfg-vk-android.git lsfg-vk-android
+          git -C lsfg-vk-android checkout --detach b55b1820c81294b62c787384462eaef9bb6d6e7d
+          # Original DXBC remote was removed; use the maintained public vendored copy.
+          git -C lsfg-vk-android submodule update --init --recursive thirdparty/pe-parse thirdparty/toml11 thirdparty/volk
+          git clone https://github.com/AlkaidLab/lsfg-vk-android-legacy.git dxbc-source
+          git -C dxbc-source checkout --detach d35751e42ca44e11c46c7c33243faf7f88087081
+          test "$(git -C dxbc-source rev-parse HEAD:thirdparty/dxbc)" = f19b5a7a5c0e509f62c5d3518490e2f4a9367fdd
+          cp -a dxbc-source/thirdparty/dxbc/. lsfg-vk-android/thirdparty/dxbc/
+          test -f lsfg-vk-android/thirdparty/dxbc/CMakeLists.txt
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+          accept-android-sdk-licenses: true
+      - name: Set up Android SDK
+        run: |
+          command -v sdkmanager
+          sdkmanager --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+          test -f "$ANDROID_HOME/ndk/27.0.12077973/source.properties"
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+      - name: Compile APK
+        working-directory: app-source
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --console=plain --stacktrace
+      - name: Prepare ARM64 artifact
+        run: |
+          mkdir -p output
+          find app-source/app/build/outputs/apk/debug -name '*arm64*v8a*.apk' -exec cp {} output/ \;
+          test -n "$(find output -name '*.apk' -print -quit)"
+          sha256sum output/*.apk > output/SHA256SUMS
+          cp lsfg-spatial-free/spatial-free-source.patch output/
+          cp app-source/LICENSE output/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LSFG-Spatial-Free-arm64
+          path: output/
+          if-no-files-found: error
