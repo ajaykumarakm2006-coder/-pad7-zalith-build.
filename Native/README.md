@@ -21,7 +21,7 @@ The first milestones are a portable C++20 protocol core, bounded in-process TCP 
 - Recognition of status request, status ping, and Login Start without pretending login is authenticated.
 - Protocol-state validation before raw packet callbacks are dispatched.
 - A standalone status-only listener executable for testing Java server-list ping/response and basic public TCP reachability.
-- Explicit refusal of Login Start until online-mode authentication and BDS peer integration are implemented.
+- An explicit Java Login Disconnect explanation until online-mode authentication and BDS peer integration are implemented.
 - Standalone CMake tests that do not require BDS or LeviLamina.
 
 **This is not yet a server plugin and cannot accept playable Java clients.** The `native_status_server` executable is strictly a server-list status/ping test: it responds to status queries and then explicitly rejects login attempts. Complete Java login/session authentication, Bedrock identity mapping, BDS peer integration, compression/encryption, and gameplay translation are not implemented.

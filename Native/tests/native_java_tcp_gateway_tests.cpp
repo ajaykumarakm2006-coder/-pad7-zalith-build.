@@ -284,6 +284,78 @@ void testStatusQueryAndPingReply() {
     gateway.stop();
 }
 
+
+void testLoginReceivesExplicitDisconnectReason() {
+    JavaTcpGateway gateway;
+    JavaTcpGatewayConfig config;
+    config.tcp.bind_address = "127.0.0.1";
+    config.tcp.port = 0U;
+    config.tcp.max_connections = 2U;
+    config.sessions.max_sessions = 2U;
+    config.sessions.max_frame_bytes = 2048U;
+    config.sessions.max_input_chunk_bytes = 2048U;
+    config.sessions.max_total_buffered_bytes = 4096U;
+
+    std::string error;
+    check(gateway.start(config, {}, error), "login-test gateway start failed: " + error);
+
+    ClientRuntime runtime;
+    TestSocket client = connectClient(gateway.boundPort());
+    const std::string host = "localhost";
+    std::vector<std::uint8_t> handshake{0x00U};
+    const auto version = native::protocol::encodeVarInt(777);
+    handshake.insert(handshake.end(), version.begin(), version.end());
+    const auto hostLength = native::protocol::encodeVarInt(static_cast<std::int32_t>(host.size()));
+    handshake.insert(handshake.end(), hostLength.begin(), hostLength.end());
+    handshake.insert(handshake.end(), host.begin(), host.end());
+    handshake.push_back(0x63U);
+    handshake.push_back(0xDDU);
+    handshake.push_back(0x02U);
+    auto handshakeWire = native::protocol::encodeVarInt(static_cast<std::int32_t>(handshake.size()));
+    handshakeWire.insert(handshakeWire.end(), handshake.begin(), handshake.end());
+    check(sendBytes(client, handshakeWire) == static_cast<int>(handshakeWire.size()),
+        "failed to send login handshake");
+
+    const std::string playerName = "TestUser";
+    std::vector<std::uint8_t> loginStart{0x00U};
+    const auto nameLength = native::protocol::encodeVarInt(
+        static_cast<std::int32_t>(playerName.size())
+    );
+    loginStart.insert(loginStart.end(), nameLength.begin(), nameLength.end());
+    loginStart.insert(loginStart.end(), playerName.begin(), playerName.end());
+    // Login Start UUID bytes are opaque to this pre-authentication test parser.
+    for (unsigned int i = 0U; i < 16U; ++i) {
+        loginStart.push_back(static_cast<std::uint8_t>(i));
+    }
+    auto loginWire = native::protocol::encodeVarInt(static_cast<std::int32_t>(loginStart.size()));
+    loginWire.insert(loginWire.end(), loginStart.begin(), loginStart.end());
+    check(sendBytes(client, loginWire) == static_cast<int>(loginWire.size()),
+        "failed to send Login Start");
+
+    const auto response = readFrame(client);
+    check(!response.empty() && response[0] == 0x00U,
+        "server did not send Login Disconnect packet ID 0");
+    const auto reasonLength = native::protocol::decodeVarInt(
+        std::span<std::uint8_t const>(response).subspan(1U)
+    );
+    check(reasonLength.status == native::protocol::VarIntStatus::complete &&
+        reasonLength.value >= 0,
+        "Login Disconnect reason length is malformed");
+    const std::size_t reasonOffset = 1U + reasonLength.bytes_consumed;
+    check(static_cast<std::size_t>(reasonLength.value) == response.size() - reasonOffset,
+        "Login Disconnect reason length does not match packet");
+    const std::string reason(
+        reinterpret_cast<char const*>(response.data() + reasonOffset),
+        response.size() - reasonOffset
+    );
+    check(reason.find("status-only") != std::string::npos &&
+        reason.find("not enabled yet") != std::string::npos,
+        "Login Disconnect did not explain that gameplay is unavailable");
+
+    closeTestSocket(client);
+    gateway.stop();
+}
+
 void testMalformedFrameIsDisconnected() {
     JavaTcpGateway gateway;
     JavaTcpGatewayConfig config;
@@ -319,6 +391,7 @@ int main() {
         testFragmentedJavaFrameRoundTrip();
         testMalformedFrameIsDisconnected();
         testStatusQueryAndPingReply();
+        testLoginReceivesExplicitDisconnectReason();
         std::cout << "Native Java TCP gateway tests: all tests passed\n";
         return 0;
     } catch (std::exception const& error) {

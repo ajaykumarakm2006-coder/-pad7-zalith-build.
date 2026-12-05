@@ -36,7 +36,7 @@ Exit criteria: many idle/test sessions remain bounded and shut down cleanly unde
 
 ## Milestone 2 — Java handshake and protocol-state foundation
 
-Status: **initial handshake/status/login-start parser implemented; protocol response wiring remains**
+Status: **handshake/status/login-start parser and status-only response path implemented**
 
 - [x] Parse the Java handshake packet and validate protocol version, host string, port and intended next state.
 - [x] Validate the server address UTF-8 encoding and packet boundaries.
@@ -45,12 +45,13 @@ Status: **initial handshake/status/login-start parser implemented; protocol resp
 - [x] Wire the handshake/status/login-start state machine into JavaTcpGateway.
 - [x] Implement correct status JSON response and ping echo handling.
 - [x] Add a standalone status-only listener to verify TCP reachability and Minecraft server-list polling.
-- [x] Pin the status endpoint to Java 1.21.11 protocol 774 and test handshake/status/ping framing.
+- [x] Pin the status endpoint to current Java 26.3 protocol 777 and verify the handshake/status/ping path from an external GitHub runner.
+- [x] Return an explicit Login Disconnect reason instead of silently closing a status-only connection.
 
 ## Milestone 3 — Java login and identity
 
 - Pin an explicitly supported Java client protocol version.
-- Implement login-state packet handling and online-mode session verification.
+- Implement login-state packet handling, modern encryption/compression negotiation, and online-mode session verification.
 - Define a secure mapping contract to the existing linked Bedrock account records.
 - Obtain and validate the Bedrock-side session material required by BDS.
 - Preserve all existing registrations and identity mappings.
@@ -58,6 +59,9 @@ Status: **initial handshake/status/login-start parser implemented; protocol resp
 Exit criteria: no player is admitted with an unverified Java identity or missing/invalid Bedrock session.
 
 ## Milestone 4 — BDS native peer adapter
+
+Current blocker: the supported LeviLamina incoming-connection entry point is marked not publicly available in the API reference, and no matching official LeviLamina build for the production BDS 1.26.66.1 was found. The isolated 1.26.60.6 test BDS can only be used for ABI experiments, not as evidence of production compatibility.
+
 
 - Select a loader/API that exactly matches the test BDS binary, or validate a direct BDS ABI adapter.
 - Revalidate incoming-peer registration and connection lifetime.
