@@ -61,11 +61,14 @@ Exit criteria: no player is admitted with an unverified Java identity or missing
 
 ## Milestone 4 — BDS native peer adapter
 
-Current status: a bounded custom `NetworkPeer` packet handoff primitive has been added and receives its own portable queue tests. It is not yet registered with BDS. The current API reference exposes `NetworkSystem::onNewIncomingConnection` as a public virtual callback, but the engine's `NetworkConnection` constructor remains marked unavailable; identity creation, authentication state, scheduler ownership, packet security, and teardown must be proven in an isolated runtime. No matching official LeviLamina build for production BDS 1.26.66.1 has been confirmed. The isolated 1.26.60.6 test BDS can only be used for ABI experiments, not as evidence of production compatibility.
+Current status: a bounded custom `NetworkPeer` packet handoff primitive and an opt-in `BdsPeerRegistrar` have been added. The registrar queues work via `ServerInstance::queueForServerThread` and calls the public virtual `NetworkSystem::onNewIncomingConnection` with a synthetic RakNet-style identifier. It is not called automatically; compile and isolated runtime acceptance/teardown still need verification. Authentication state, valid Bedrock login material, packet security, and gameplay are not implemented. No matching official LeviLamina build for production BDS 1.26.66.1 has been confirmed. The isolated 1.26.60.6 test BDS can only be used for ABI experiments, not as evidence of production compatibility.
 
 
 - [x] Add a bounded `NetworkPeer` queue bridge with FIFO metadata/timestamp preservation and graceful/fatal close semantics.
 - [x] Add portable tests for packet-count, per-packet, aggregate-byte, FIFO, close, and concurrent-producer behavior.
+- [x] Add an opt-in BDS peer registrar using the server-thread queue and public virtual incoming-connection callback.
+- [ ] Compile the registrar against the exact isolated LeviLamina SDK.
+- [ ] Runtime-test acceptance, authentication rejection, and teardown in isolated BDS.
 - Select a loader/API that exactly matches the test BDS binary, or validate a direct BDS ABI adapter.
 - Validate whether the public virtual `NetworkSystem::onNewIncomingConnection` callback can safely register a custom peer on the pinned SDK.
 - Revalidate incoming-peer registration and connection lifetime.
