@@ -23,6 +23,7 @@ Status: **transport foundation implemented; load validation remains**
 - [x] Loopback-first IPv4 listener with OS-assigned ephemeral test port.
 - [x] Connection limit (maximum 48 for the select-based portable backend).
 - [x] Bounded outbound queues by bytes and queued-write count, per connection and globally.
+- [x] Per-client read/write work budgets per I/O pass to limit starvation under sustained traffic.
 - [x] Idle connection timeout and deterministic stop/disconnect callbacks.
 - [x] Loopback integration test covers accept, receive, queued reply, and disconnect.
 - [x] Per-connection Java frame sessions, input-chunk cap, and aggregate incomplete-frame buffer limit.

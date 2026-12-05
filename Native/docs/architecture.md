@@ -37,7 +37,7 @@ The diagram is the intended design, not a claim that all stages exist today.
 
 ### 1. In-process TCP transport
 
-Owns Java client sockets inside the BDS process. It must use bounded read buffers, explicit connection limits, timeouts, and deterministic shutdown. A listener must remain loopback-only in early tests; a public listener is not enabled by the protocol-core milestone.
+Owns Java client sockets inside the BDS process. It uses bounded read buffers, a 64 KiB per-client read budget per I/O pass, a 256 KiB per-client write budget per pass, explicit connection limits, timeouts, and deterministic shutdown. The per-client read budget prevents a continuously readable socket from monopolizing the single I/O thread. A listener must remain loopback-only in early tests; a public listener is not enabled by the protocol-core milestone.
 
 ### 2. Java protocol codec
 

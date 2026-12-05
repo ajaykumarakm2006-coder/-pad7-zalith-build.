@@ -14,7 +14,7 @@ The first milestones are a portable C++20 protocol core, bounded in-process TCP 
 - Rejection of malformed, overlong, empty, and oversized frames.
 - Per-connection decoder state and a global cap on retained incomplete-frame memory.
 - Parser buffers grow only as bytes arrive, rather than reserving a client-declared frame size immediately.
-- A one-I/O-thread TCP listener with bounded per-connection/global outbound queues.
+- A one-I/O-thread TCP listener with bounded per-connection/global outbound queues and per-client read/write work budgets for fairness.
 - A loopback integration test for accepting a client, receiving bytes, replying, and disconnecting.
 - A Java handshake/status/login-start protocol state machine, wired into each TCP session.
 - Validation of handshake fields and UTF-8 server address strings.
