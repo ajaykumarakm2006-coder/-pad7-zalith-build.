@@ -33,8 +33,8 @@ bool runNetworkPeerRegistrationProbe(ll::mod::NativeMod& mod) {
 
     peer.sendPacket(
         std::string("bds-to-java-probe"),
-        ::NetworkPeer::Reliability::Reliable,
-        ::Compressibility::No
+        static_cast<::NetworkPeer::Reliability>(0),
+        static_cast<::Compressibility>(0)
     );
     auto outbound = peer.tryDequeueOutgoing();
     if (!outbound || outbound->data != "bds-to-java-probe") {
