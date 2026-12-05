@@ -8,9 +8,14 @@ option("target_type")
     set_values("server", "client")
 option_end()
 
--- This test only exercises the in-memory bounded packet mailbox. It does not
--- register a peer with BDS or fabricate a NetworkIdentifier.
+-- Exercises the in-memory bounded packet mailbox.
 option("packet_pipe_smoke_test")
+    set_default(false)
+    set_showmenu(true)
+option_end()
+
+-- Test-only BDS incoming peer registration, enabled only in isolated CI.
+option("network_registration_smoke_test")
     set_default(false)
     set_showmenu(true)
 option_end()
@@ -47,6 +52,9 @@ target("native-java-gateway")
     end
     if has_config("packet_pipe_smoke_test") then
         add_defines("NATIVE_GATEWAY_PACKET_PIPE_SMOKE_TEST=1")
+    end
+    if has_config("network_registration_smoke_test") then
+        add_defines("NATIVE_GATEWAY_NETWORK_REGISTRATION_SMOKE_TEST=1")
     end
     add_packages("levilamina")
     add_syslinks("ws2_32")

@@ -7,6 +7,10 @@
 #include "mod/PacketPipeSmokeTest.h"
 #endif
 
+#ifdef NATIVE_GATEWAY_NETWORK_REGISTRATION_SMOKE_TEST
+#include "mod/NetworkRegistrationSmokeTest.h"
+#endif
+
 namespace native_java_gateway {
 
 NativeJavaGateway& NativeJavaGateway::getInstance() {
@@ -31,9 +35,15 @@ bool NativeJavaGateway::enable() {
     }
 
 #ifdef NATIVE_GATEWAY_PACKET_PIPE_SMOKE_TEST
-    // Isolated CI-only test of the in-memory packet mailbox. This deliberately
-    // does not call NetworkSystem or manufacture a Bedrock connection identity.
-    (void)runPacketPipeSmokeTest(mSelf);
+    if (!runPacketPipeSmokeTest(mSelf)) {
+        return false;
+    }
+#endif
+
+#ifdef NATIVE_GATEWAY_NETWORK_REGISTRATION_SMOKE_TEST
+    if (!runNetworkRegistrationSmokeTest(mSelf)) {
+        return false;
+    }
 #endif
 
     return true;

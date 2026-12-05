@@ -79,7 +79,7 @@ jobs:
 
       - name: Configure server mod
         working-directory: native-bedrock-java-gateway
-        run: xmake f -a x64 -m release -p windows -v --target_type=server --packet_pipe_smoke_test=y -y
+        run: xmake f -a x64 -m release -p windows -v --target_type=server --packet_pipe_smoke_test=y --network_registration_smoke_test=y -y
 
       - name: Build server mod
         working-directory: native-bedrock-java-gateway
@@ -122,7 +122,7 @@ jobs:
           cp "$GITHUB_WORKSPACE/native-module/native-java-gateway/manifest.json" mods/native-java-gateway/
           cp "$GITHUB_WORKSPACE/native-module/native-java-gateway/native-java-gateway.dll" mods/native-java-gateway/
 
-      - name: Start isolated BDS through Wine and verify Java status/ping
+      - name: Start isolated BDS through Wine and verify Java status/ping and BDS peer registration
         shell: bash
         run: |
           set -euo pipefail
@@ -141,13 +141,14 @@ jobs:
 
           READY=0
           for _ in $(seq 1 75); do
-            if grep -Fq "Java status listener active on 127.0.0.1:25578" "$LOG"; then
+            if grep -Fq "Java status listener active on 127.0.0.1:25578" "$LOG" &&
+               grep -Fq "BDS NetworkSystem accepted and registered the temporary gateway peer" "$LOG"; then
               READY=1
               break
             fi
             if ! kill -0 "$BDS_PID" 2>/dev/null; then
               cat "$LOG"
-              echo "BDS/Wine exited before the gateway listener became ready" >&2
+              echo "BDS/Wine exited before the gateway listener and peer registration became ready" >&2
               exit 1
             fi
             sleep 2
@@ -155,7 +156,7 @@ jobs:
 
           if [ "$READY" -ne 1 ]; then
             cat "$LOG"
-            echo "Timed out waiting for the native mod listener under Wine" >&2
+            echo "Timed out waiting for the native mod listener or BDS peer-registration smoke test" >&2
             exit 1
           fi
 
