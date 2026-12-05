@@ -6,15 +6,17 @@ The long-term goal is an in-process native translation module: one BDS process, 
 
 **Status: experimental / foundation stage**
 
-The first milestone is a portable C++20 protocol core. It currently implements:
+The first milestones are a portable C++20 protocol core and a minimal in-process TCP transport. They currently implement:
 
 - Bounded Java Minecraft VarInt decoding and encoding.
 - Incremental Java packet-frame decoding across fragmented TCP reads.
 - Multiple-frame decoding from one input buffer.
 - Rejection of malformed, overlong, empty, and oversized frames.
+- A one-I/O-thread TCP listener with bounded per-connection/global outbound queues.
+- A loopback integration test for accepting a client, receiving bytes, replying, and disconnecting.
 - Standalone CMake tests that do not require BDS or LeviLamina.
 
-**This is not yet a server plugin and cannot accept playable Java clients.** TCP socket ownership, Java login/session authentication, Bedrock identity mapping, BDS peer integration, encryption, and gameplay translation are not implemented.
+**This is not yet a server plugin and cannot accept playable Java clients.** Java packet-state handling, login/session authentication, Bedrock identity mapping, BDS peer integration, compression/encryption, and gameplay translation are not implemented.
 
 ## Design constraints
 
@@ -42,6 +44,7 @@ No external library is required for the protocol-core milestone.
 
 - `include/native/protocol`: portable protocol primitives.
 - `src/protocol`: protocol implementations.
+- `include/native/net` and `src/net`: bounded TCP transport.
 - `tests`: dependency-free test executable.
 - `docs/architecture.md`: target architecture and integration boundaries.
 - `docs/roadmap.md`: staged implementation plan.

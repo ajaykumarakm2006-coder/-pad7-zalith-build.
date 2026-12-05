@@ -15,13 +15,20 @@ Exit criteria: clean build, all tests pass, parser has bounded allocation behavi
 
 ## Milestone 1 — connection/session foundation
 
-- Add an in-process TCP acceptor behind a disabled-by-default feature flag.
-- Bind to loopback for development only.
-- Add connection lifecycle, deadlines, cancellation, and bounded per-session memory.
-- Add a deterministic fake Java client for fragmented reads, disconnects, and malformed traffic.
-- Do not perform BDS login yet.
+Status: **transport foundation implemented; load validation remains**
 
-Exit criteria: many idle/test sessions remain bounded and shut down cleanly.
+- [x] One I/O thread owns sockets; no thread-per-player design.
+- [x] Loopback-first IPv4 listener with OS-assigned ephemeral test port.
+- [x] Connection limit (maximum 48 for the select-based portable backend).
+- [x] Bounded outbound queues by bytes and queued-write count, per connection and globally.
+- [x] Idle connection timeout and deterministic stop/disconnect callbacks.
+- [x] Loopback integration test covers accept, receive, queued reply, and disconnect.
+- [ ] Stress tests for concurrent clients, queue pressure, slow readers, and shutdown races.
+- [ ] Add a Java protocol test client for fragmented and malformed Minecraft frames.
+
+No BDS login or public listener is enabled at this milestone.
+
+Exit criteria: many idle/test sessions remain bounded and shut down cleanly under stress.
 
 ## Milestone 2 — Java login and identity
 

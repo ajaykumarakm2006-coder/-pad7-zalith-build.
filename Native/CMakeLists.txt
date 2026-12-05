@@ -9,6 +9,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_library(native_protocol STATIC
     src/protocol/java_var_int.cpp
     src/protocol/java_frame_decoder.cpp
+    src/net/tcp_server.cpp
 )
 
 target_include_directories(native_protocol
@@ -17,6 +18,13 @@ target_include_directories(native_protocol
 )
 
 target_compile_features(native_protocol PUBLIC cxx_std_20)
+
+find_package(Threads REQUIRED)
+target_link_libraries(native_protocol PUBLIC Threads::Threads)
+
+if(WIN32)
+    target_link_libraries(native_protocol PUBLIC ws2_32)
+endif()
 
 if(MSVC)
     target_compile_options(native_protocol PRIVATE /W4 /permissive-)
@@ -52,4 +60,24 @@ if(BUILD_TESTING)
     endif()
 
     add_test(NAME native_protocol_tests COMMAND native_protocol_tests)
+
+    add_executable(native_tcp_server_tests
+        tests/native_tcp_server_tests.cpp
+    )
+    target_link_libraries(native_tcp_server_tests PRIVATE native_protocol)
+    target_compile_features(native_tcp_server_tests PRIVATE cxx_std_20)
+
+    if(MSVC)
+        target_compile_options(native_tcp_server_tests PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(native_tcp_server_tests PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+            -Wconversion
+            -Wsign-conversion
+        )
+    endif()
+
+    add_test(NAME native_tcp_server_tests COMMAND native_tcp_server_tests)
 endif()
