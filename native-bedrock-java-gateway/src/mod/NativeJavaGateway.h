@@ -13,6 +13,7 @@ public:
     static NativeJavaGateway& getInstance();
 
     NativeJavaGateway();
+    ~NativeJavaGateway();
 
     [[nodiscard]] ll::mod::NativeMod& getSelf() const { return mSelf; }
 
