@@ -80,7 +80,7 @@ jobs:
               handshake = (varint(0) + varint(protocol) + varint(len(hostname)) +
                            hostname + struct.pack("!H", port) + varint(1))
               send_packet(sock, handshake)
-              send_packet(sock, b"\\x00")
+              send_packet(sock, b"\x00")
               frame = read_frame(sock)
               assert frame[0] == 0, "wrong status packet ID"
               offset, length, shift = 1, 0, 0
@@ -94,7 +94,7 @@ jobs:
               status = json.loads(frame[offset:offset + length].decode())
               assert status["version"]["protocol"] == protocol, status
               assert status["version"]["name"].startswith("26.3"), status
-              ping = b"\\x01\\xde\\xad\\xbe\\xef\\x01\\x23\\x45\\x67"
+              ping = b"\x01\xde\xad\xbe\xef\x01\x23\x45\x67"
               send_packet(sock, ping)
               assert read_frame(sock) == ping, "ping payload mismatch"
               print(f"EXTERNAL_JAVA_STATUS_AND_PING_PASS {host}:{port} protocol={protocol}")
