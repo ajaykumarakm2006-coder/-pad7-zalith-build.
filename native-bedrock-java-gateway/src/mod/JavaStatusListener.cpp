@@ -3,17 +3,19 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <future>
 #include <string>
 #include <vector>
 
 namespace native_java_gateway {
 namespace {
 
-constexpr char          kBindAddress[] = "127.0.0.1";
+constexpr char           kBindAddress[] = "127.0.0.1";
 constexpr unsigned short kPort          = 25578;
-constexpr std::size_t   kMaxFrameSize   = 8192;
+constexpr std::size_t    kMaxFrameSize  = 8192;
 
 void appendVarInt(std::vector<std::uint8_t>& out, std::uint32_t value) {
     do {
@@ -120,6 +122,26 @@ bool readProtocolString(std::vector<std::uint8_t> const& data, std::size_t& offs
     return true;
 }
 
+bool readHandshake(
+    std::vector<std::uint8_t> const& packet,
+    std::uint32_t& protocolVersion,
+    std::string& serverAddress,
+    std::uint32_t& nextState
+) {
+    std::size_t offset = 0;
+    std::uint32_t packetId{};
+    if (!readVarInt(packet, offset, packetId) || packetId != 0
+        || !readVarInt(packet, offset, protocolVersion)
+        || !readProtocolString(packet, offset, serverAddress)
+        || offset + 2 > packet.size()) {
+        return false;
+    }
+
+    offset += 2; // unsigned big-endian server port
+    return readVarInt(packet, offset, nextState) && offset == packet.size()
+        && (nextState == 1 || nextState == 2);
+}
+
 bool handleStatus(SOCKET client, std::uint32_t protocolVersion) {
     std::vector<std::uint8_t> packet;
     if (!readFrame(client, packet)) {
@@ -148,7 +170,7 @@ bool handleStatus(SOCKET client, std::uint32_t protocolVersion) {
         return false;
     }
 
-    // Optional ping: echo the payload exactly as received.
+    // The status client may close immediately after the JSON response.
     if (!readFrame(client, packet)) {
         return true;
     }
@@ -161,6 +183,22 @@ bool handleStatus(SOCKET client, std::uint32_t protocolVersion) {
     appendVarInt(response, 1);
     response.insert(response.end(), packet.begin() + static_cast<std::ptrdiff_t>(offset), packet.end());
     return sendFrame(client, response);
+}
+
+bool readLoginStart(SOCKET client, std::string& username) {
+    std::vector<std::uint8_t> packet;
+    if (!readFrame(client, packet)) {
+        return false;
+    }
+
+    std::size_t offset = 0;
+    std::uint32_t packetId{};
+    if (!readVarInt(packet, offset, packetId) || packetId != 0
+        || !readProtocolString(packet, offset, username)) {
+        return false;
+    }
+
+    return !username.empty();
 }
 
 void sendLoginStageNotice(SOCKET client) {
@@ -184,8 +222,27 @@ bool JavaStatusListener::start() {
     if (mThread.joinable()) {
         return true;
     }
-    mThread = std::jthread([this](std::stop_token token) { run(token); });
-    return true;
+
+    std::promise<bool> startup;
+    auto result = startup.get_future();
+    mThread = std::jthread(
+        [this, startup = std::move(startup)](std::stop_token token) mutable {
+            run(token, std::move(startup));
+        }
+    );
+
+    if (result.wait_for(std::chrono::seconds(5)) != std::future_status::ready) {
+        mMod.getLogger().error("Java status listener did not bind within 5 seconds");
+        mThread.request_stop();
+        mThread.join();
+        return false;
+    }
+
+    const bool started = result.get();
+    if (!started && mThread.joinable()) {
+        mThread.join();
+    }
+    return started;
 }
 
 void JavaStatusListener::stop() {
@@ -196,17 +253,19 @@ void JavaStatusListener::stop() {
     mThread.join();
 }
 
-void JavaStatusListener::run(std::stop_token token) {
+void JavaStatusListener::run(std::stop_token token, std::promise<bool> startup) {
     WSADATA wsaData{};
     const int startupResult = WSAStartup(MAKEWORD(2, 2), &wsaData);
     if (startupResult != 0) {
         mMod.getLogger().error("Java status listener: WSAStartup failed ({})", startupResult);
+        startup.set_value(false);
         return;
     }
 
     SOCKET listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (listener == INVALID_SOCKET) {
         mMod.getLogger().error("Java status listener: socket() failed ({})", WSAGetLastError());
+        startup.set_value(false);
         WSACleanup();
         return;
     }
@@ -220,6 +279,7 @@ void JavaStatusListener::run(std::stop_token token) {
     address.sin_port   = htons(kPort);
     if (InetPtonA(AF_INET, kBindAddress, &address.sin_addr) != 1) {
         mMod.getLogger().error("Java status listener: invalid bind address");
+        startup.set_value(false);
         closesocket(listener);
         WSACleanup();
         return;
@@ -228,6 +288,7 @@ void JavaStatusListener::run(std::stop_token token) {
     if (bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == SOCKET_ERROR) {
         mMod.getLogger().error("Java status listener: bind {}:{} failed ({})",
                                kBindAddress, kPort, WSAGetLastError());
+        startup.set_value(false);
         closesocket(listener);
         WSACleanup();
         return;
@@ -235,6 +296,7 @@ void JavaStatusListener::run(std::stop_token token) {
 
     if (listen(listener, SOMAXCONN) == SOCKET_ERROR) {
         mMod.getLogger().error("Java status listener: listen() failed ({})", WSAGetLastError());
+        startup.set_value(false);
         closesocket(listener);
         WSACleanup();
         return;
@@ -242,6 +304,7 @@ void JavaStatusListener::run(std::stop_token token) {
 
     mMod.getLogger().info("Java status listener active on {}:{} (loopback-only, status stage)",
                           kBindAddress, kPort);
+    startup.set_value(true);
 
     while (!token.stop_requested()) {
         fd_set readSet;
@@ -277,27 +340,25 @@ void JavaStatusListener::run(std::stop_token token) {
 
         std::vector<std::uint8_t> packet;
         if (readFrame(client, packet)) {
-            std::size_t offset = 0;
-            std::uint32_t packetId{};
             std::uint32_t protocolVersion{};
             std::string serverAddress;
-            bool handshakeOk = readVarInt(packet, offset, packetId) && packetId == 0
-                && readVarInt(packet, offset, protocolVersion)
-                && readProtocolString(packet, offset, serverAddress)
-                && offset + 2 <= packet.size();
+            std::uint32_t nextState{};
 
-            if (handshakeOk) {
-                offset += 2; // unsigned big-endian server port
-                std::uint32_t nextState{};
-                handshakeOk = readVarInt(packet, offset, nextState) && offset == packet.size();
-
-                if (handshakeOk && nextState == 1) {
+            if (readHandshake(packet, protocolVersion, serverAddress, nextState)) {
+                if (nextState == 1) {
                     mMod.getLogger().info("Java status handshake from {}", serverAddress);
                     (void)handleStatus(client, protocolVersion);
-                } else if (handshakeOk && nextState == 2) {
-                    mMod.getLogger().info("Java login handshake from {}; login translation is not enabled",
-                                          serverAddress);
-                    sendLoginStageNotice(client);
+                } else {
+                    std::string username;
+                    if (readLoginStart(client, username)) {
+                        mMod.getLogger().info(
+                            "Java login start for {}; login translation is not enabled",
+                            username
+                        );
+                        sendLoginStageNotice(client);
+                    } else {
+                        mMod.getLogger().warn("Java login handshake did not include a valid Login Start packet");
+                    }
                 }
             }
         }
