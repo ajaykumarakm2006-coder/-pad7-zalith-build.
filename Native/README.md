@@ -6,12 +6,14 @@ The long-term goal is an in-process native translation module: one BDS process, 
 
 **Status: experimental / foundation stage**
 
-The first milestones are a portable C++20 protocol core and a minimal in-process TCP transport. They currently implement:
+The first milestones are a portable C++20 protocol core, bounded in-process TCP transport, and per-connection frame-session manager. They currently implement:
 
 - Bounded Java Minecraft VarInt decoding and encoding.
 - Incremental Java packet-frame decoding across fragmented TCP reads.
 - Multiple-frame decoding from one input buffer.
 - Rejection of malformed, overlong, empty, and oversized frames.
+- Per-connection decoder state and a global cap on retained incomplete-frame memory.
+- Parser buffers grow only as bytes arrive, rather than reserving a client-declared frame size immediately.
 - A one-I/O-thread TCP listener with bounded per-connection/global outbound queues.
 - A loopback integration test for accepting a client, receiving bytes, replying, and disconnecting.
 - Standalone CMake tests that do not require BDS or LeviLamina.

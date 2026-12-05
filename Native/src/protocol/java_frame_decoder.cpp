@@ -58,7 +58,6 @@ FrameDecodeStatus JavaFrameDecoder::feed(
 
             mExpectedLength = mLengthAccumulator;
             mPayload.clear();
-            mPayload.reserve(static_cast<std::size_t>(mExpectedLength));
             mReadingPayload = true;
             continue;
         }

@@ -8,6 +8,8 @@ Status: **started**
 - [x] Java VarInt codec with malformed and overlong input checks.
 - [x] Incremental Java packet frame decoder.
 - [x] Per-frame size limit and fail-closed decoder state.
+- [x] Avoid reserving the entire untrusted frame length before payload bytes arrive.
+- [x] Per-connection decoders with an aggregate retained-buffer memory ceiling.
 - [x] Unit tests and CI build.
 - [ ] Fuzz/property tests for frame and VarInt parsing.
 
@@ -23,8 +25,10 @@ Status: **transport foundation implemented; load validation remains**
 - [x] Bounded outbound queues by bytes and queued-write count, per connection and globally.
 - [x] Idle connection timeout and deterministic stop/disconnect callbacks.
 - [x] Loopback integration test covers accept, receive, queued reply, and disconnect.
+- [x] Per-connection Java frame sessions, input-chunk cap, and aggregate incomplete-frame buffer limit.
 - [ ] Stress tests for concurrent clients, queue pressure, slow readers, and shutdown races.
-- [ ] Add a Java protocol test client for fragmented and malformed Minecraft frames.
+- [x] Unit tests for fragmented frames across independent sessions and aggregate memory-budget rejection.
+- [ ] Integrate the session manager in the TCP callback and stress concurrent clients.
 
 No BDS login or public listener is enabled at this milestone.
 

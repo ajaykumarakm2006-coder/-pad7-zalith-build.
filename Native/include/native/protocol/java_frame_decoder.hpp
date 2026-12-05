@@ -39,6 +39,7 @@ public:
 
     [[nodiscard]] bool failed() const noexcept { return mFailed; }
     [[nodiscard]] std::size_t maxFrameBytes() const noexcept { return mMaxFrameBytes; }
+    [[nodiscard]] std::size_t bufferedMemoryBytes() const noexcept { return mPayload.capacity() + static_cast<std::size_t>(mPrefixBytes); }
 
 private:
     [[nodiscard]] FrameDecodeStatus fail(FrameDecodeStatus status) noexcept;
