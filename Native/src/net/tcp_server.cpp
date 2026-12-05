@@ -40,6 +40,7 @@ constexpr int SocketError = -1;
 
 constexpr std::uintptr_t InvalidListenerHandle = ~std::uintptr_t{0};
 constexpr std::size_t ReadBufferBytes = 16U * 1024U;
+constexpr std::size_t MaxReadBytesPerLoop = 64U * 1024U;
 constexpr std::size_t MaxWriteBytesPerLoop = 256U * 1024U;
 
 [[nodiscard]] int lastSocketError() noexcept {
@@ -600,17 +601,23 @@ void TcpServer::run() noexcept {
             for (auto& [id, session] : sessions) {
                 if (FD_ISSET(session.socket, &readSet)) {
                     bool keepReading = true;
-                    while (keepReading) {
+                    std::size_t readThisLoop = 0U;
+                    while (keepReading && readThisLoop < MaxReadBytesPerLoop) {
+                        const std::size_t readAllowance = std::min(
+                            readBuffer.size(),
+                            MaxReadBytesPerLoop - readThisLoop
+                        );
                         const int received = receiveBytes(
                             session.socket,
                             readBuffer.data(),
-                            readBuffer.size()
+                            readAllowance
                         );
                         if (received > 0) {
+                            const auto count = static_cast<std::size_t>(received);
+                            readThisLoop += count;
                             session.lastActivity = std::chrono::steady_clock::now();
                             if (mCallbacks.on_data) {
                                 try {
-                                    const auto count = static_cast<std::size_t>(received);
                                     mCallbacks.on_data(
                                         id,
                                         std::span<std::uint8_t const>(readBuffer.data(), count)
