@@ -102,25 +102,21 @@ jobs:
   bds-plugin-build:
     runs-on: windows-latest
     timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: NativeRepo/Native/levilamina-plugin
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-        with:
-          path: NativeRepo
+      - name: Clone source into a Windows-safe path
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $checkout = "D:\\a\\NativeRepo"
+          $auth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$env:GH_TOKEN"))
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" clone --depth 1 --branch $env:GITHUB_REF_NAME "https://github.com/$env:GITHUB_REPOSITORY.git" $checkout
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C $checkout checkout --detach $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Set up xmake
         uses: xmake-io/github-action-setup-xmake@v1
-
-      - name: Cache xmake packages
-        uses: actions/cache@v4
-        with:
-          path: ~/AppData/Local/.xmake
-          key: native-ll-26.60.13-${{ hashFiles('NativeRepo/Native/levilamina-plugin/xmake.lua') }}
-          restore-keys: |
-            native-ll-26.60.13-
 
       - name: Set up LLVM
         uses: ZhongRuoyu/setup-llvm@v0
@@ -128,17 +124,29 @@ jobs:
           llvm-version: 22
 
       - name: Update LeviMC package repository
-        run: xmake repo -u
+        shell: pwsh
+        run: |
+          Set-Location "D:\\a\\NativeRepo\\Native\\levilamina-plugin"
+          xmake repo -u
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Configure isolated BDS adapter
-        run: xmake f -a x64 -m release -p windows --target_type=server -y
+        shell: pwsh
+        run: |
+          Set-Location "D:\\a\\NativeRepo\\Native\\levilamina-plugin"
+          xmake f -a x64 -m release -p windows --target_type=server -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build in-process BDS module
-        run: xmake -v -y
+        shell: pwsh
+        run: |
+          Set-Location "D:\\a\\NativeRepo\\Native\\levilamina-plugin"
+          xmake -v -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload native BDS module
         uses: actions/upload-artifact@v4
         with:
           name: native-java-gateway-server-win-x64
-          path: NativeRepo/Native/levilamina-plugin/bin/
+          path: D:\\a\\NativeRepo\\Native\\levilamina-plugin\\bin\\
           if-no-files-found: error
