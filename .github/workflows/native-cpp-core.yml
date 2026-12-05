@@ -37,11 +37,65 @@ jobs:
         continue-on-error: true
         run: |
           python3 - <<'PY'
-          import socket
-          host, port = "172.237.38.221", 25580
-          try:
-              with socket.create_connection((host, port), timeout=8):
-                  print(f"EXTERNAL_TCP_REACHABLE {host}:{port}")
-          except OSError as exc:
-              print(f"EXTERNAL_TCP_UNREACHABLE {host}:{port}: {exc}")
+          import json, socket, struct
+          host, port, protocol = "172.237.38.221", 25580, 777
+
+          def varint(value):
+              out = bytearray()
+              while True:
+                  byte = value & 0x7f
+                  value >>= 7
+                  out.append(byte | (0x80 if value else 0))
+                  if not value:
+                      return bytes(out)
+
+          def exact(sock, size):
+              data = bytearray()
+              while len(data) < size:
+                  part = sock.recv(size - len(data))
+                  if not part:
+                      raise RuntimeError("unexpected EOF")
+                  data.extend(part)
+              return bytes(data)
+
+          def read_varint(sock):
+              result = shift = 0
+              for _ in range(5):
+                  byte = exact(sock, 1)[0]
+                  result |= (byte & 0x7f) << shift
+                  if not byte & 0x80:
+                      return result
+                  shift += 7
+              raise RuntimeError("malformed response VarInt")
+
+          def send_packet(sock, payload):
+              sock.sendall(varint(len(payload)) + payload)
+
+          def read_frame(sock):
+              return exact(sock, read_varint(sock))
+
+          with socket.create_connection((host, port), timeout=8) as sock:
+              sock.settimeout(8)
+              hostname = b"native-test"
+              handshake = (varint(0) + varint(protocol) + varint(len(hostname)) +
+                           hostname + struct.pack("!H", port) + varint(1))
+              send_packet(sock, handshake)
+              send_packet(sock, b"\\x00")
+              frame = read_frame(sock)
+              assert frame[0] == 0, "wrong status packet ID"
+              offset, length, shift = 1, 0, 0
+              while True:
+                  byte = frame[offset]
+                  offset += 1
+                  length |= (byte & 0x7f) << shift
+                  if not byte & 0x80:
+                      break
+                  shift += 7
+              status = json.loads(frame[offset:offset + length].decode())
+              assert status["version"]["protocol"] == protocol, status
+              assert status["version"]["name"].startswith("26.3"), status
+              ping = b"\\x01\\xde\\xad\\xbe\\xef\\x01\\x23\\x45\\x67"
+              send_packet(sock, ping)
+              assert read_frame(sock) == ping, "ping payload mismatch"
+              print(f"EXTERNAL_JAVA_STATUS_AND_PING_PASS {host}:{port} protocol={protocol}")
           PY
