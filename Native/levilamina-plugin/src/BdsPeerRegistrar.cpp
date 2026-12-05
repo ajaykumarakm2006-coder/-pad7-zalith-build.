@@ -1,9 +1,9 @@
 #include "BdsPeerRegistrar.h"
 
 #include "ll/api/service/Bedrock.h"
+#include "ll/api/thread/ServerThreadExecutor.h"
 
 #include "mc/network/NetworkSystem.h"
-#include "mc/server/ServerInstance.h"
 
 #include <atomic>
 #include <chrono>
@@ -62,14 +62,8 @@ bool BdsPeerRegistrar::schedule(
         return false;
     }
 
-    auto serverInstance = ll::service::bedrock::getServerInstance();
-    if (!serverInstance) {
-        error = "BDS ServerInstance is not available";
-        return false;
-    }
-
     try {
-        serverInstance->queueForServerThread(
+        ll::thread::ServerThreadExecutor::getDefault().execute(
             [peer = std::move(peer), completion = std::move(completion)]() mutable {
                 auto networkSystem = ll::service::bedrock::getNetworkSystem();
                 if (!networkSystem) {
@@ -113,11 +107,11 @@ bool BdsPeerRegistrar::schedule(
             }
         );
     } catch (std::exception const& exception) {
-        error = std::string("Unable to queue peer registration on BDS server thread: ") +
+        error = std::string("Unable to schedule peer registration on BDS server thread: ") +
             exception.what();
         return false;
     } catch (...) {
-        error = "Unable to queue peer registration on BDS server thread";
+        error = "Unable to schedule peer registration on BDS server thread";
         return false;
     }
 
