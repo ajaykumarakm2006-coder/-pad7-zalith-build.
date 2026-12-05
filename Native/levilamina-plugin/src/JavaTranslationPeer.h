@@ -4,6 +4,7 @@
 
 #include "mc/network/NetworkPeer.h"
 
+#include <chrono>
 #include <cstddef>
 #include <deque>
 #include <functional>
