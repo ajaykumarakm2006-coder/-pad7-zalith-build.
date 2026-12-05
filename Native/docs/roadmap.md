@@ -43,8 +43,9 @@ Status: **initial handshake/status/login-start parser implemented; protocol resp
 - [x] Recognize status request and status ping payloads.
 - [x] Identify Login Start but do not treat it as authenticated or create a Bedrock player.
 - [x] Wire the handshake/status/login-start state machine into JavaTcpGateway.
-- [ ] Implement correct status JSON response and ping echo handling.
-- [ ] Pin supported Java protocol versions and test current-client handshake behavior.
+- [x] Implement correct status JSON response and ping echo handling.
+- [x] Add a standalone status-only listener to verify TCP reachability and Minecraft server-list polling.
+- [x] Pin the status endpoint to Java 1.21.11 protocol 774 and test handshake/status/ping framing.
 
 ## Milestone 3 — Java login and identity
 

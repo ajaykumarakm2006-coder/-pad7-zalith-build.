@@ -25,6 +25,12 @@ target_compile_features(native_protocol PUBLIC cxx_std_20)
 find_package(Threads REQUIRED)
 target_link_libraries(native_protocol PUBLIC Threads::Threads)
 
+add_executable(native_status_server
+    apps/native_status_server.cpp
+)
+target_link_libraries(native_status_server PRIVATE native_protocol)
+target_compile_features(native_status_server PRIVATE cxx_std_20)
+
 if(WIN32)
     target_link_libraries(native_protocol PUBLIC ws2_32)
 endif()

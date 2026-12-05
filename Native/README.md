@@ -20,9 +20,11 @@ The first milestones are a portable C++20 protocol core, bounded in-process TCP 
 - Validation of handshake fields and UTF-8 server address strings.
 - Recognition of status request, status ping, and Login Start without pretending login is authenticated.
 - Protocol-state validation before raw packet callbacks are dispatched.
+- A standalone status-only listener executable for testing Java server-list ping/response and basic public TCP reachability.
+- Explicit refusal of Login Start until online-mode authentication and BDS peer integration are implemented.
 - Standalone CMake tests that do not require BDS or LeviLamina.
 
-**This is not yet a server plugin and cannot accept playable Java clients.** complete Java packet-state handling, login/session authentication, Bedrock identity mapping, BDS peer integration, compression/encryption, and gameplay translation are not implemented.
+**This is not yet a server plugin and cannot accept playable Java clients.** The `native_status_server` executable is strictly a server-list status/ping test: it responds to status queries and then explicitly rejects login attempts. Complete Java login/session authentication, Bedrock identity mapping, BDS peer integration, compression/encryption, and gameplay translation are not implemented.
 
 ## Design constraints
 
@@ -42,6 +44,7 @@ Requirements: CMake 3.20+ and a C++20 compiler.
 cmake -S Native -B Native/build -DCMAKE_BUILD_TYPE=Release
 cmake --build Native/build --config Release
 ctest --test-dir Native/build --build-config Release --output-on-failure
+./Native/build/native_status_server 0.0.0.0 25580
 ```
 
 No external library is required for the protocol-core milestone.

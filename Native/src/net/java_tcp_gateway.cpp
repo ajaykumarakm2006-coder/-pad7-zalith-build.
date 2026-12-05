@@ -87,6 +87,14 @@ bool JavaTcpGateway::start(
                 (void)mTransport.disconnect(connection, DisconnectReason::protocol_error);
                 return;
             }
+            if (protocolResult.event == protocol::JavaProtocolEvent::login_start) {
+                // This standalone listener is status-only. Until online-mode
+                // authentication and the BDS peer adapter exist, refuse login
+                // immediately instead of leaving clients waiting indefinitely.
+                (void)mTransport.disconnect(connection, DisconnectReason::protocol_error);
+                return;
+            }
+
             if (protocolResult.event == protocol::JavaProtocolEvent::status_request) {
                 auto statusPacket = protocol::encodeVarInt(0);
                 const auto jsonLength = protocol::encodeVarInt(static_cast<std::int32_t>(statusJson.size()));
