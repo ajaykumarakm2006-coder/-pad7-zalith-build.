@@ -3,5 +3,5 @@
     "entry": "native-java-gateway.dll",
     "version": "0.1.0",
     "type": "native",
-    "platform": "win-x64"
+    "platform": "server"
 }
