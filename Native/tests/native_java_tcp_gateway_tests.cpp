@@ -1,0 +1,254 @@
+#include "native/net/java_tcp_gateway.hpp"
+#include "native/protocol/java_var_int.hpp"
+
+#include <array>
+#include <chrono>
+#include <condition_variable>
+#include <cstdint>
+#include <exception>
+#include <iostream>
+#include <mutex>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <vector>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#include <arpa/inet.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
+#endif
+
+namespace {
+
+using native::net::JavaTcpGateway;
+using native::net::JavaTcpGatewayConfig;
+using native::net::JavaTcpGatewayCallbacks;
+using native::net::ConnectionId;
+
+void check(bool condition, std::string const& message) {
+    if (!condition) {
+        throw std::runtime_error(message);
+    }
+}
+
+#ifdef _WIN32
+using TestSocket = SOCKET;
+constexpr TestSocket InvalidTestSocket = INVALID_SOCKET;
+void closeTestSocket(TestSocket socket) { closesocket(socket); }
+#else
+using TestSocket = int;
+constexpr TestSocket InvalidTestSocket = -1;
+void closeTestSocket(TestSocket socket) { ::close(socket); }
+#endif
+
+class ClientRuntime final {
+public:
+    ClientRuntime() {
+#ifdef _WIN32
+        WSADATA data{};
+        if (WSAStartup(MAKEWORD(2, 2), &data) != 0) {
+            throw std::runtime_error("test client WSAStartup failed");
+        }
+#endif
+    }
+    ~ClientRuntime() {
+#ifdef _WIN32
+        WSACleanup();
+#endif
+    }
+};
+
+void setTimeout(TestSocket socket) {
+#ifdef _WIN32
+    DWORD timeout = 2000;
+    setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO,
+        reinterpret_cast<char const*>(&timeout), static_cast<int>(sizeof(timeout)));
+#else
+    timeval timeout{};
+    timeout.tv_sec = 2;
+    setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+#endif
+}
+
+int sendBytes(TestSocket socket, std::span<std::uint8_t const> bytes) {
+#ifdef _WIN32
+    return ::send(socket, reinterpret_cast<char const*>(bytes.data()), static_cast<int>(bytes.size()), 0);
+#else
+    return static_cast<int>(::send(socket, bytes.data(), bytes.size(), 0));
+#endif
+}
+
+int receiveBytes(TestSocket socket, std::uint8_t* bytes, std::size_t size) {
+#ifdef _WIN32
+    return ::recv(socket, reinterpret_cast<char*>(bytes), static_cast<int>(size), 0);
+#else
+    return static_cast<int>(::recv(socket, bytes, size, 0));
+#endif
+}
+
+TestSocket connectClient(std::uint16_t port) {
+    TestSocket socket = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    check(socket != InvalidTestSocket, "client socket creation failed");
+    setTimeout(socket);
+
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(port);
+    check(inet_pton(AF_INET, "127.0.0.1", &address.sin_addr) == 1, "invalid loopback address");
+#ifdef _WIN32
+    const int result = ::connect(socket, reinterpret_cast<sockaddr const*>(&address),
+        static_cast<int>(sizeof(address)));
+#else
+    const int result = ::connect(socket, reinterpret_cast<sockaddr const*>(&address), sizeof(address));
+#endif
+    if (result != 0) {
+        closeTestSocket(socket);
+        throw std::runtime_error("test client failed to connect");
+    }
+    return socket;
+}
+
+std::vector<std::uint8_t> readFrame(TestSocket socket) {
+    std::vector<std::uint8_t> payload;
+    std::uint32_t length = 0U;
+    unsigned int shift = 0U;
+    bool complete = false;
+
+    for (unsigned int i = 0; i < 5U; ++i) {
+        std::uint8_t byte = 0U;
+        const int got = receiveBytes(socket, &byte, 1U);
+        check(got == 1, "client did not receive a complete frame prefix");
+        if (i == 4U) {
+            check((byte & 0xF0U) == 0U, "server returned invalid VarInt length");
+        }
+        length |= static_cast<std::uint32_t>(byte & 0x7FU) << shift;
+        if ((byte & 0x80U) == 0U) {
+            complete = true;
+            break;
+        }
+        shift += 7U;
+    }
+
+    check(complete && length > 0U && length <= 1024U, "server returned invalid frame size");
+    payload.resize(length);
+    std::size_t offset = 0U;
+    while (offset < payload.size()) {
+        const int got = receiveBytes(socket, payload.data() + offset, payload.size() - offset);
+        check(got > 0, "client did not receive complete packet payload");
+        offset += static_cast<std::size_t>(got);
+    }
+    return payload;
+}
+
+void testFragmentedJavaFrameRoundTrip() {
+    JavaTcpGateway gateway;
+    std::mutex mutex;
+    std::condition_variable condition;
+    std::vector<std::uint8_t> observed;
+    ConnectionId observedConnection = 0U;
+
+    JavaTcpGatewayCallbacks callbacks;
+    callbacks.on_packet = [&](ConnectionId connection, std::span<std::uint8_t const> payload) {
+        {
+            std::lock_guard lock(mutex);
+            observed.assign(payload.begin(), payload.end());
+            observedConnection = connection;
+        }
+        condition.notify_all();
+        return gateway.sendPacket(connection, payload);
+    };
+
+    JavaTcpGatewayConfig config;
+    config.tcp.bind_address = "127.0.0.1";
+    config.tcp.port = 0U;
+    config.tcp.max_connections = 4U;
+    config.tcp.max_queued_bytes_per_connection = 4096U;
+    config.tcp.max_queued_bytes_total = 16384U;
+    config.sessions.max_sessions = 4U;
+    config.sessions.max_frame_bytes = 1024U;
+    config.sessions.max_input_chunk_bytes = 1024U;
+    config.sessions.max_total_buffered_bytes = 4096U;
+
+    std::string error;
+    check(gateway.start(config, std::move(callbacks), error), "gateway start failed: " + error);
+
+    ClientRuntime runtime;
+    TestSocket client = connectClient(gateway.boundPort());
+
+    const std::vector<std::uint8_t> payload{0x00U, 0x01U, 0x7FU, 0x80U, 0x02U};
+    auto wire = native::protocol::encodeVarInt(static_cast<std::int32_t>(payload.size()));
+    wire.insert(wire.end(), payload.begin(), payload.end());
+
+    check(sendBytes(client, std::span<std::uint8_t const>(wire.data(), 1U)) == 1,
+        "failed to send fragmented frame prefix");
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    check(sendBytes(client, std::span<std::uint8_t const>(wire.data() + 1U, 2U)) == 2,
+        "failed to send partial frame body");
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    check(sendBytes(client, std::span<std::uint8_t const>(wire.data() + 3U, wire.size() - 3U)) ==
+        static_cast<int>(wire.size() - 3U), "failed to send remaining frame");
+
+    const auto echoed = readFrame(client);
+    check(echoed == payload, "gateway did not preserve Java packet payload");
+
+    {
+        std::unique_lock lock(mutex);
+        check(condition.wait_for(lock, std::chrono::seconds(2), [&] {
+            return observed == payload && observedConnection != 0U;
+        }), "gateway did not dispatch complete Java packet");
+    }
+
+    closeTestSocket(client);
+    gateway.stop();
+    check(!gateway.isRunning(), "gateway remained active after stop");
+}
+
+void testMalformedFrameIsDisconnected() {
+    JavaTcpGateway gateway;
+    JavaTcpGatewayConfig config;
+    config.tcp.bind_address = "127.0.0.1";
+    config.tcp.port = 0U;
+    config.tcp.max_connections = 2U;
+    config.sessions.max_sessions = 2U;
+    config.sessions.max_frame_bytes = 128U;
+    config.sessions.max_input_chunk_bytes = 128U;
+    config.sessions.max_total_buffered_bytes = 256U;
+
+    std::string error;
+    check(gateway.start(config, {}, error), "malformed-frame gateway start failed: " + error);
+
+    ClientRuntime runtime;
+    TestSocket client = connectClient(gateway.boundPort());
+    const std::array<std::uint8_t, 1> emptyFrame{0x00U};
+    check(sendBytes(client, emptyFrame) == 1, "failed to send malformed frame");
+
+    std::uint8_t byte = 0U;
+    const int result = receiveBytes(client, &byte, 1U);
+    check(result == 0, "gateway did not close malformed-frame client");
+
+    closeTestSocket(client);
+    gateway.stop();
+}
+
+} // namespace
+
+int main() {
+    try {
+        testFragmentedJavaFrameRoundTrip();
+        testMalformedFrameIsDisconnected();
+        std::cout << "Native Java TCP gateway tests: all tests passed\n";
+        return 0;
+    } catch (std::exception const& error) {
+        std::cerr << "Native Java TCP gateway tests failed: " << error.what() << '\n';
+        return 1;
+    }
+}

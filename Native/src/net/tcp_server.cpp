@@ -301,6 +301,7 @@ bool TcpServer::start(
     {
         std::lock_guard outboundLock(mOutboundMutex);
         mPendingWrites.clear();
+        mPendingDisconnects.clear();
         mActiveConnections.clear();
         mOutstandingByConnection.clear();
         mOutstandingWritesByConnection.clear();
@@ -402,6 +403,18 @@ bool TcpServer::send(ConnectionId connection, std::span<std::uint8_t const> byte
     return true;
 }
 
+bool TcpServer::disconnect(ConnectionId connection, DisconnectReason reason) {
+    if (!mRunning.load()) {
+        return false;
+    }
+    std::lock_guard outboundLock(mOutboundMutex);
+    if (!mActiveConnections.contains(connection)) {
+        return false;
+    }
+    mPendingDisconnects.try_emplace(connection, reason);
+    return true;
+}
+
 void TcpServer::unregisterConnection(ConnectionId connection) noexcept {
     std::lock_guard outboundLock(mOutboundMutex);
     const auto found = mOutstandingByConnection.find(connection);
@@ -471,9 +484,15 @@ void TcpServer::run() noexcept {
 
         while (!mStopRequested.load()) {
             std::deque<PendingWrite> pendingWrites;
+            std::unordered_map<ConnectionId, DisconnectReason> pendingDisconnects;
             {
                 std::lock_guard outboundLock(mOutboundMutex);
                 pendingWrites.swap(mPendingWrites);
+                pendingDisconnects.swap(mPendingDisconnects);
+            }
+
+            for (auto const& [id, reason] : pendingDisconnects) {
+                disconnect(id, reason);
             }
 
             for (auto& pending : pendingWrites) {
@@ -682,6 +701,7 @@ void TcpServer::run() noexcept {
     {
         std::lock_guard outboundLock(mOutboundMutex);
         mPendingWrites.clear();
+        mPendingDisconnects.clear();
         mActiveConnections.clear();
         mOutstandingByConnection.clear();
         mOutstandingWritesByConnection.clear();

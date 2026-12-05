@@ -1,0 +1,62 @@
+#pragma once
+
+#include "native/net/tcp_server.hpp"
+#include "native/protocol/java_session_manager.hpp"
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <span>
+#include <string>
+
+namespace native::net {
+
+struct JavaTcpGatewayConfig {
+    TcpServerConfig tcp;
+    protocol::JavaSessionManagerConfig sessions;
+};
+
+struct JavaTcpGatewayCallbacks {
+    std::function<void(ConnectionId)> on_connect;
+    // The payload excludes the outer Java VarInt frame length. Its span is
+    // valid only during this callback. Return false to disconnect the client.
+    std::function<bool(ConnectionId, std::span<std::uint8_t const>)> on_packet;
+    std::function<void(ConnectionId, DisconnectReason)> on_disconnect;
+};
+
+// Joins the bounded TCP transport to one incremental Java packet decoder per
+// connection. It does not yet parse packet IDs or handle compression,
+// encryption, authentication, or Bedrock gameplay translation.
+class JavaTcpGateway final {
+public:
+    JavaTcpGateway() = default;
+    ~JavaTcpGateway();
+
+    JavaTcpGateway(JavaTcpGateway const&) = delete;
+    JavaTcpGateway& operator=(JavaTcpGateway const&) = delete;
+
+    [[nodiscard]] bool start(
+        JavaTcpGatewayConfig config,
+        JavaTcpGatewayCallbacks callbacks,
+        std::string& error
+    );
+
+    void stop() noexcept;
+
+    // Encodes one packet payload as VarInt length + payload, then queues it.
+    [[nodiscard]] bool sendPacket(
+        ConnectionId connection,
+        std::span<std::uint8_t const> packetPayload
+    );
+
+    [[nodiscard]] bool isRunning() const noexcept { return mTransport.isRunning(); }
+    [[nodiscard]] std::uint16_t boundPort() const noexcept { return mTransport.boundPort(); }
+
+private:
+    TcpServer mTransport;
+    std::unique_ptr<protocol::JavaSessionManager> mSessions;
+    JavaTcpGatewayCallbacks mCallbacks;
+    std::size_t mMaxFrameBytes{0U};
+};
+
+} // namespace native::net

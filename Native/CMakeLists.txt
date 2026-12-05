@@ -11,6 +11,7 @@ add_library(native_protocol STATIC
     src/protocol/java_frame_decoder.cpp
     src/protocol/java_session_manager.cpp
     src/net/tcp_server.cpp
+    src/net/java_tcp_gateway.cpp
 )
 
 target_include_directories(native_protocol
@@ -95,4 +96,24 @@ if(BUILD_TESTING)
     endif()
 
     add_test(NAME native_session_manager_tests COMMAND native_session_manager_tests)
+
+    add_executable(native_java_tcp_gateway_tests
+        tests/native_java_tcp_gateway_tests.cpp
+    )
+    target_link_libraries(native_java_tcp_gateway_tests PRIVATE native_protocol)
+    target_compile_features(native_java_tcp_gateway_tests PRIVATE cxx_std_20)
+
+    if(MSVC)
+        target_compile_options(native_java_tcp_gateway_tests PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(native_java_tcp_gateway_tests PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+            -Wconversion
+            -Wsign-conversion
+        )
+    endif()
+
+    add_test(NAME native_java_tcp_gateway_tests COMMAND native_java_tcp_gateway_tests)
 endif()

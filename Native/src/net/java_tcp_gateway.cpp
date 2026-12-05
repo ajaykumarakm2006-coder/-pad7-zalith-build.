@@ -1,0 +1,126 @@
+#include "native/net/java_tcp_gateway.hpp"
+
+#include "native/protocol/java_var_int.hpp"
+
+#include <exception>
+#include <limits>
+#include <utility>
+
+namespace native::net {
+
+JavaTcpGateway::~JavaTcpGateway() {
+    stop();
+}
+
+bool JavaTcpGateway::start(
+    JavaTcpGatewayConfig config,
+    JavaTcpGatewayCallbacks callbacks,
+    std::string& error
+) {
+    if (mTransport.isRunning()) {
+        error = "Java TCP gateway is already running";
+        return false;
+    }
+
+    if (config.tcp.max_connections == 0U ||
+        config.tcp.max_connections > config.sessions.max_sessions) {
+        error = "TCP connection limit must be non-zero and not exceed Java session limit";
+        return false;
+    }
+    if (config.sessions.max_frame_bytes >
+        static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+        error = "Java frame size exceeds signed VarInt range";
+        return false;
+    }
+
+    try {
+        mSessions = std::make_unique<protocol::JavaSessionManager>(config.sessions);
+    } catch (std::exception const& exception) {
+        error = std::string("invalid Java session configuration: ") + exception.what();
+        return false;
+    }
+
+    mMaxFrameBytes = config.sessions.max_frame_bytes;
+    mCallbacks = std::move(callbacks);
+
+    TcpServerCallbacks transportCallbacks;
+    transportCallbacks.on_connect = [this](ConnectionId connection) {
+        if (!mSessions || !mSessions->open(connection)) {
+            (void)mTransport.disconnect(connection, DisconnectReason::protocol_error);
+            return;
+        }
+        if (mCallbacks.on_connect) {
+            mCallbacks.on_connect(connection);
+        }
+    };
+
+    transportCallbacks.on_data = [this](ConnectionId connection, std::span<std::uint8_t const> bytes) {
+        if (!mSessions) {
+            (void)mTransport.disconnect(connection, DisconnectReason::protocol_error);
+            return;
+        }
+
+        std::vector<std::vector<std::uint8_t>> completedFrames;
+        const auto status = mSessions->feed(connection, bytes, completedFrames);
+        if (status != protocol::SessionFeedStatus::ok) {
+            (void)mTransport.disconnect(connection, DisconnectReason::protocol_error);
+            return;
+        }
+
+        for (auto const& frame : completedFrames) {
+            if (mCallbacks.on_packet && !mCallbacks.on_packet(connection, frame)) {
+                (void)mTransport.disconnect(connection, DisconnectReason::protocol_error);
+                return;
+            }
+        }
+    };
+
+    transportCallbacks.on_disconnect = [this](ConnectionId connection, DisconnectReason reason) {
+        if (mSessions) {
+            mSessions->close(connection);
+        }
+        if (mCallbacks.on_disconnect) {
+            mCallbacks.on_disconnect(connection, reason);
+        }
+    };
+
+    if (!mTransport.start(std::move(config.tcp), std::move(transportCallbacks), error)) {
+        mSessions.reset();
+        mMaxFrameBytes = 0U;
+        mCallbacks = {};
+        return false;
+    }
+
+    error.clear();
+    return true;
+}
+
+void JavaTcpGateway::stop() noexcept {
+    // TcpServer::stop joins the I/O thread, so no callback can still be
+    // accessing the session manager when it is cleared below.
+    mTransport.stop();
+    if (mSessions) {
+        mSessions->clear();
+        mSessions.reset();
+    }
+    mCallbacks = {};
+    mMaxFrameBytes = 0U;
+}
+
+bool JavaTcpGateway::sendPacket(
+    ConnectionId connection,
+    std::span<std::uint8_t const> packetPayload
+) {
+    if (!mTransport.isRunning() ||
+        packetPayload.empty() ||
+        packetPayload.size() > mMaxFrameBytes ||
+        packetPayload.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+        return false;
+    }
+
+    auto wire = protocol::encodeVarInt(static_cast<std::int32_t>(packetPayload.size()));
+    wire.insert(wire.end(), packetPayload.begin(), packetPayload.end());
+    return mTransport.send(connection, wire);
+}
+
+} // namespace native::net

@@ -24,6 +24,7 @@ enum class DisconnectReason {
     idle_timeout,
     server_stopping,
     callback_error,
+    protocol_error,
 };
 
 struct TcpServerConfig {
@@ -72,6 +73,7 @@ public:
     // Copies bytes into a bounded queue. Returns false for unknown/closed
     // sessions or when either per-connection or global limits would be crossed.
     [[nodiscard]] bool send(ConnectionId connection, std::span<std::uint8_t const> bytes);
+    [[nodiscard]] bool disconnect(ConnectionId connection, DisconnectReason reason);
 
     [[nodiscard]] bool isRunning() const noexcept { return mRunning.load(); }
     [[nodiscard]] std::uint16_t boundPort() const noexcept { return mBoundPort.load(); }
@@ -90,6 +92,7 @@ private:
     mutable std::mutex mLifecycleMutex;
     std::mutex mOutboundMutex;
     std::deque<PendingWrite> mPendingWrites;
+    std::unordered_map<ConnectionId, DisconnectReason> mPendingDisconnects;
     std::unordered_set<ConnectionId> mActiveConnections;
     std::unordered_map<ConnectionId, std::size_t> mOutstandingByConnection;
     std::unordered_map<ConnectionId, std::size_t> mOutstandingWritesByConnection;
