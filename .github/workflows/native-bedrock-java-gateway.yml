@@ -15,18 +15,18 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: native-bedrock-java-gateway
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: source
 
-      - uses: xmake-io/github-action-setup-xmake@v1
+      - name: Setup xmake
+        uses: xmake-io/github-action-setup-xmake@v1
 
       - uses: actions/cache@v4
         with:
           path: ~/AppData/Local/.xmake
-          key: xmake-native-gateway-${{ hashFiles('native-bedrock-java-gateway/xmake.lua') }}
+          key: xmake-native-gateway-${{ hashFiles('source/native-bedrock-java-gateway/xmake.lua') }}
           restore-keys: |
             xmake-native-gateway-
 
@@ -36,15 +36,18 @@ jobs:
           llvm-version: 22
 
       - name: Update LeviMC package repository
+        working-directory: source/native-bedrock-java-gateway
         run: xmake repo -u
 
       - name: Configure server mod
+        working-directory: source/native-bedrock-java-gateway
         run: xmake f -a x64 -m release -p windows --target_type=server -y
 
       - name: Build server mod
+        working-directory: source/native-bedrock-java-gateway
         run: xmake -v -y
 
       - uses: actions/upload-artifact@v4
         with:
           name: native-java-gateway-server-win-x64
-          path: native-bedrock-java-gateway/bin/
+          path: source/native-bedrock-java-gateway/bin/
