@@ -34,7 +34,19 @@ No BDS login or public listener is enabled at this milestone.
 
 Exit criteria: many idle/test sessions remain bounded and shut down cleanly under stress.
 
-## Milestone 2 — Java login and identity
+## Milestone 2 — Java handshake and protocol-state foundation
+
+Status: **initial handshake/status/login-start parser implemented; protocol response wiring remains**
+
+- [x] Parse the Java handshake packet and validate protocol version, host string, port and intended next state.
+- [x] Validate the server address UTF-8 encoding and packet boundaries.
+- [x] Recognize status request and status ping payloads.
+- [x] Identify Login Start but do not treat it as authenticated or create a Bedrock player.
+- [x] Wire the handshake/status/login-start state machine into JavaTcpGateway.
+- [ ] Implement correct status JSON response and ping echo handling.
+- [ ] Pin supported Java protocol versions and test current-client handshake behavior.
+
+## Milestone 3 — Java login and identity
 
 - Pin an explicitly supported Java client protocol version.
 - Implement login-state packet handling and online-mode session verification.
@@ -44,7 +56,7 @@ Exit criteria: many idle/test sessions remain bounded and shut down cleanly unde
 
 Exit criteria: no player is admitted with an unverified Java identity or missing/invalid Bedrock session.
 
-## Milestone 3 — BDS native peer adapter
+## Milestone 4 — BDS native peer adapter
 
 - Select a loader/API that exactly matches the test BDS binary, or validate a direct BDS ABI adapter.
 - Revalidate incoming-peer registration and connection lifetime.
@@ -53,7 +65,7 @@ Exit criteria: no player is admitted with an unverified Java identity or missing
 
 Exit criteria: one synthetic test session reaches BDS login safely without creating a production player.
 
-## Milestone 4 — minimum playable translation
+## Milestone 5 — minimum playable translation
 
 Implement and test in this order:
 
@@ -67,7 +79,7 @@ Implement and test in this order:
 
 Each feature needs protocol tests and isolated in-game tests before the next family is enabled.
 
-## Milestone 5 — load, memory and cutover validation
+## Milestone 6 — load, memory and cutover validation
 
 - Test 1, then 3–5, then the planned 15-player load.
 - Measure BDS process RSS and memory attributable to Native.

@@ -2,12 +2,14 @@
 
 #include "native/net/tcp_server.hpp"
 #include "native/protocol/java_session_manager.hpp"
+#include "native/protocol/java_protocol_session.hpp"
 
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <span>
 #include <string>
+#include <unordered_map>
 
 namespace native::net {
 
@@ -20,6 +22,7 @@ struct JavaTcpGatewayCallbacks {
     std::function<void(ConnectionId)> on_connect;
     // The payload excludes the outer Java VarInt frame length. Its span is
     // valid only during this callback. Return false to disconnect the client.
+    std::function<bool(ConnectionId, protocol::JavaProtocolResult const&)> on_protocol_event;
     std::function<bool(ConnectionId, std::span<std::uint8_t const>)> on_packet;
     std::function<void(ConnectionId, DisconnectReason)> on_disconnect;
 };
@@ -55,6 +58,7 @@ public:
 private:
     TcpServer mTransport;
     std::unique_ptr<protocol::JavaSessionManager> mSessions;
+    std::unordered_map<ConnectionId, protocol::JavaProtocolSession> mProtocolSessions;
     JavaTcpGatewayCallbacks mCallbacks;
     std::size_t mMaxFrameBytes{0U};
 };

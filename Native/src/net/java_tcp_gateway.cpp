@@ -49,6 +49,7 @@ bool JavaTcpGateway::start(
             (void)mTransport.disconnect(connection, DisconnectReason::protocol_error);
             return;
         }
+        mProtocolSessions.try_emplace(connection);
         if (mCallbacks.on_connect) {
             mCallbacks.on_connect(connection);
         }
@@ -68,6 +69,22 @@ bool JavaTcpGateway::start(
         }
 
         for (auto const& frame : completedFrames) {
+            const auto protocolSession = mProtocolSessions.find(connection);
+            if (protocolSession == mProtocolSessions.end()) {
+                (void)mTransport.disconnect(connection, DisconnectReason::protocol_error);
+                return;
+            }
+
+            const auto protocolResult = protocolSession->second.processPacket(frame);
+            if (!protocolResult.ok()) {
+                (void)mTransport.disconnect(connection, DisconnectReason::protocol_error);
+                return;
+            }
+            if (mCallbacks.on_protocol_event &&
+                !mCallbacks.on_protocol_event(connection, protocolResult)) {
+                (void)mTransport.disconnect(connection, DisconnectReason::protocol_error);
+                return;
+            }
             if (mCallbacks.on_packet && !mCallbacks.on_packet(connection, frame)) {
                 (void)mTransport.disconnect(connection, DisconnectReason::protocol_error);
                 return;
@@ -79,6 +96,7 @@ bool JavaTcpGateway::start(
         if (mSessions) {
             mSessions->close(connection);
         }
+        mProtocolSessions.erase(connection);
         if (mCallbacks.on_disconnect) {
             mCallbacks.on_disconnect(connection, reason);
         }
@@ -104,6 +122,7 @@ void JavaTcpGateway::stop() noexcept {
         mSessions.reset();
     }
     mCallbacks = {};
+    mProtocolSessions.clear();
     mMaxFrameBytes = 0U;
 }
 

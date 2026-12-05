@@ -16,9 +16,13 @@ The first milestones are a portable C++20 protocol core, bounded in-process TCP 
 - Parser buffers grow only as bytes arrive, rather than reserving a client-declared frame size immediately.
 - A one-I/O-thread TCP listener with bounded per-connection/global outbound queues.
 - A loopback integration test for accepting a client, receiving bytes, replying, and disconnecting.
+- A Java handshake/status/login-start protocol state machine, wired into each TCP session.
+- Validation of handshake fields and UTF-8 server address strings.
+- Recognition of status request, status ping, and Login Start without pretending login is authenticated.
+- Protocol-state validation before raw packet callbacks are dispatched.
 - Standalone CMake tests that do not require BDS or LeviLamina.
 
-**This is not yet a server plugin and cannot accept playable Java clients.** Java packet-state handling, login/session authentication, Bedrock identity mapping, BDS peer integration, compression/encryption, and gameplay translation are not implemented.
+**This is not yet a server plugin and cannot accept playable Java clients.** complete Java packet-state handling, login/session authentication, Bedrock identity mapping, BDS peer integration, compression/encryption, and gameplay translation are not implemented.
 
 ## Design constraints
 

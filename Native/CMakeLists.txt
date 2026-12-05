@@ -10,6 +10,8 @@ add_library(native_protocol STATIC
     src/protocol/java_var_int.cpp
     src/protocol/java_frame_decoder.cpp
     src/protocol/java_session_manager.cpp
+    src/protocol/java_protocol_session.cpp
+    src/protocol/java_protocol_session.cpp
     src/net/tcp_server.cpp
     src/net/java_tcp_gateway.cpp
 )
@@ -116,4 +118,44 @@ if(BUILD_TESTING)
     endif()
 
     add_test(NAME native_java_tcp_gateway_tests COMMAND native_java_tcp_gateway_tests)
+
+    add_executable(native_protocol_session_tests
+        tests/native_protocol_session_tests.cpp
+    )
+    target_link_libraries(native_protocol_session_tests PRIVATE native_protocol)
+    target_compile_features(native_protocol_session_tests PRIVATE cxx_std_20)
+
+    if(MSVC)
+        target_compile_options(native_protocol_session_tests PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(native_protocol_session_tests PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+            -Wconversion
+            -Wsign-conversion
+        )
+    endif()
+
+    add_test(NAME native_protocol_session_tests COMMAND native_protocol_session_tests)
+
+    add_executable(native_protocol_session_tests
+        tests/native_protocol_session_tests.cpp
+    )
+    target_link_libraries(native_protocol_session_tests PRIVATE native_protocol)
+    target_compile_features(native_protocol_session_tests PRIVATE cxx_std_20)
+
+    if(MSVC)
+        target_compile_options(native_protocol_session_tests PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(native_protocol_session_tests PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+            -Wconversion
+            -Wsign-conversion
+        )
+    endif()
+
+    add_test(NAME native_protocol_session_tests COMMAND native_protocol_session_tests)
 endif()

@@ -184,7 +184,7 @@ void testFragmentedJavaFrameRoundTrip() {
     ClientRuntime runtime;
     TestSocket client = connectClient(gateway.boundPort());
 
-    const std::vector<std::uint8_t> payload{0x00U, 0x01U, 0x7FU, 0x80U, 0x02U};
+    const std::vector<std::uint8_t> payload{0x00U, 0xFFU, 0x05U, 0x09U, 0x6CU, 0x6F, 0x63, 0x61, 0x6C, 0x68, 0x6F, 0x73, 0x74, 0x63, 0xDD, 0x01U};
     auto wire = native::protocol::encodeVarInt(static_cast<std::int32_t>(payload.size()));
     wire.insert(wire.end(), payload.begin(), payload.end());
 
@@ -198,7 +198,8 @@ void testFragmentedJavaFrameRoundTrip() {
         static_cast<int>(wire.size() - 3U), "failed to send remaining frame");
 
     const auto echoed = readFrame(client);
-    check(echoed == payload, "gateway did not preserve Java packet payload");
+    check(echoed == payload, "gateway did not preserve the Java handshake payload");
+    check(observed == payload, "protocol session did not dispatch the handshake payload");
 
     {
         std::unique_lock lock(mutex);

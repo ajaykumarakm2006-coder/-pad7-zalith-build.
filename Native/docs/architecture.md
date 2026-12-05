@@ -41,7 +41,7 @@ Owns Java client sockets inside the BDS process. It must use bounded read buffer
 
 ### 2. Java protocol codec
 
-Owns Java packet framing, VarInts, packet IDs, protocol states, compression, encryption, and version-specific packet schemas. It must not call BDS APIs directly. The first code milestone implements only the outer VarInt frame boundary. Native keeps a separate incremental decoder per connection, caps input chunks, and enforces an aggregate ceiling on retained incomplete-frame buffers. The parser grows its buffer only as payload bytes arrive rather than reserving the full client-declared length.
+Owns Java packet framing, VarInts, packet IDs, protocol states, compression, encryption, and version-specific packet schemas. It must not call BDS APIs directly. The code currently implements the outer VarInt frame boundary and a minimal per-connection state parser wired into JavaTcpGateway for the handshake, status request/ping, and identification of Login Start. Compression, encryption, full packet schemas, and version negotiation are not implemented. Native keeps a separate incremental decoder per connection, caps input chunks, and enforces an aggregate ceiling on retained incomplete-frame buffers. The parser grows its buffer only as payload bytes arrive rather than reserving the full client-declared length.
 
 ### 3. Authentication and account mapper
 
