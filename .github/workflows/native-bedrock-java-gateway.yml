@@ -9,6 +9,10 @@ on:
       - '.github/workflows/native-bedrock-java-gateway.yml'
   workflow_dispatch:
 
+concurrency:
+  group: native-java-gateway-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
