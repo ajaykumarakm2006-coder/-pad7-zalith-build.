@@ -44,6 +44,20 @@ jobs:
       - name: Extract source
         run: tar -xzf native-java-gateway-source.tar.gz
 
+      # The Windows checkout path cannot contain the repository's trailing
+      # period, so the source is transferred as a tarball. Recreate minimal
+      # Git metadata because LeviBuildScript's modpacker reads the current
+      # commit while packaging the DLL.
+      - name: Initialize Git metadata for packaged source
+        working-directory: native-bedrock-java-gateway
+        shell: pwsh
+        run: |
+          git init
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -m "CI source snapshot"
+
       - name: Setup xmake
         uses: xmake-io/github-action-setup-xmake@v1
 
