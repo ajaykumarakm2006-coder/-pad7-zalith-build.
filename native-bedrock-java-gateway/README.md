@@ -36,3 +36,8 @@ Important: this is only the mailbox between a future translator and BDS. Incomin
 6. Expand the Java/Bedrock packet translation and account identity handling only after the login path is proven.
 
 This is not yet a playable Java gateway.
+
+
+## Build note
+
+The Windows CI build compiles the pinned LeviLamina dependency from source when no compatible package cache is available. Allow up to 60 minutes for a cold build before evaluating the native module build itself.
