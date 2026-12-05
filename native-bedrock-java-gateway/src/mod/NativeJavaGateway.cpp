@@ -3,6 +3,10 @@
 #include "mod/JavaStatusListener.h"
 #include "ll/api/mod/RegisterHelper.h"
 
+#ifdef NATIVE_GATEWAY_PEER_PROBE
+#include "mod/NetworkPeerRegistrationProbe.h"
+#endif
+
 namespace native_java_gateway {
 
 NativeJavaGateway& NativeJavaGateway::getInstance() {
@@ -22,7 +26,17 @@ bool NativeJavaGateway::load() {
 bool NativeJavaGateway::enable() {
     mSelf.getLogger().info("Native Java-to-Bedrock gateway prototype enabling");
     mListener = std::make_unique<JavaStatusListener>(mSelf);
-    return mListener->start();
+    if (!mListener->start()) {
+        return false;
+    }
+
+#ifdef NATIVE_GATEWAY_PEER_PROBE
+    // This compile-time-only probe is enabled by the isolated test CI build.
+    // It is disabled in ordinary builds and never fabricates a player.
+    (void)runNetworkPeerRegistrationProbe(mSelf);
+#endif
+
+    return true;
 }
 
 bool NativeJavaGateway::disable() {
