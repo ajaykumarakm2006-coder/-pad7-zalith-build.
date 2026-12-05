@@ -8,10 +8,9 @@ option("target_type")
     set_values("server", "client")
 option_end()
 
--- Enable only for isolated BDS integration tests. Never set this for a
--- production mod build; the probe creates and immediately closes a synthetic
--- loopback NetworkPeer connection without a player or authentication data.
-option("peer_probe")
+-- This test only exercises the in-memory bounded packet mailbox. It does not
+-- register a peer with BDS or fabricate a NetworkIdentifier.
+option("packet_pipe_smoke_test")
     set_default(false)
     set_showmenu(true)
 option_end()
@@ -46,8 +45,8 @@ target("native-java-gateway")
         )
         set_toolchains("clang-cl")
     end
-    if has_config("peer_probe") then
-        add_defines("NATIVE_GATEWAY_PEER_PROBE=1")
+    if has_config("packet_pipe_smoke_test") then
+        add_defines("NATIVE_GATEWAY_PACKET_PIPE_SMOKE_TEST=1")
     end
     add_packages("levilamina")
     add_syslinks("ws2_32")

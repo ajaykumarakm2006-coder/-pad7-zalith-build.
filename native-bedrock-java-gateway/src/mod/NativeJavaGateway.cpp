@@ -3,8 +3,8 @@
 #include "mod/JavaStatusListener.h"
 #include "ll/api/mod/RegisterHelper.h"
 
-#ifdef NATIVE_GATEWAY_PEER_PROBE
-#include "mod/NetworkPeerRegistrationProbe.h"
+#ifdef NATIVE_GATEWAY_PACKET_PIPE_SMOKE_TEST
+#include "mod/PacketPipeSmokeTest.h"
 #endif
 
 namespace native_java_gateway {
@@ -30,10 +30,10 @@ bool NativeJavaGateway::enable() {
         return false;
     }
 
-#ifdef NATIVE_GATEWAY_PEER_PROBE
-    // This compile-time-only probe is enabled by the isolated test CI build.
-    // It is disabled in ordinary builds and never fabricates a player.
-    (void)runNetworkPeerRegistrationProbe(mSelf);
+#ifdef NATIVE_GATEWAY_PACKET_PIPE_SMOKE_TEST
+    // Isolated CI-only test of the in-memory packet mailbox. This deliberately
+    // does not call NetworkSystem or manufacture a Bedrock connection identity.
+    (void)runPacketPipeSmokeTest(mSelf);
 #endif
 
     return true;
