@@ -21,8 +21,10 @@ bool BoundedPacketQueue::tryPush(QueuedPeerPacket packet) {
         return false;
     }
 
-    mQueuedBytes += packetBytes;
+    // Update accounting only after insertion succeeds; if allocation throws,
+    // the queue's retained-byte counter remains consistent.
     mPackets.push_back(std::move(packet));
+    mQueuedBytes += packetBytes;
     return true;
 }
 
