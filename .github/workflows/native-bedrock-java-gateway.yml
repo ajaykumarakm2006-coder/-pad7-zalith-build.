@@ -115,7 +115,9 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/levilamina-wine-test"
           cd "$RUNNER_TEMP/levilamina-wine-test"
-          "$HOME/.local/bin/lip" setup --game 1.26.60.6 --loader levilamina@26.60.13 --accept-eula
+          # lip accepts the three-part game version; it resolves the matching
+          # BDS build (1.26.60.6) and pinned LeviLamina release itself.
+          "$HOME/.local/bin/lip" setup --game 1.26.60 --loader levilamina@26.60.13 --accept-eula
           mkdir -p mods/native-java-gateway
           cp "$GITHUB_WORKSPACE/native-module/native-java-gateway/manifest.json" mods/native-java-gateway/
           cp "$GITHUB_WORKSPACE/native-module/native-java-gateway/native-java-gateway.dll" mods/native-java-gateway/
@@ -179,19 +181,23 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/lip" --version
 
-      - name: Check whether LeviLamina supports production BDS 1.26.66.1
+      - name: Resolve the latest official loader for production BDS 1.26.66.1
         shell: bash
         run: |
           set +e
           mkdir -p "$RUNNER_TEMP/production-version-probe"
           cd "$RUNNER_TEMP/production-version-probe"
-          "$HOME/.local/bin/lip" setup --game 1.26.66.1 --loader levilamina@26.60.13 --accept-eula >"$RUNNER_TEMP/production-version-probe.log" 2>&1
+          # lip's --game argument uses the three-part game version. Omitting
+          # --loader asks lip to resolve the newest official compatible loader.
+          "$HOME/.local/bin/lip" setup --game 1.26.66 --accept-eula >"$RUNNER_TEMP/production-version-probe.log" 2>&1
           STATUS=$?
           cat "$RUNNER_TEMP/production-version-probe.log"
           if [ "$STATUS" -eq 0 ]; then
-            echo "lip resolved BDS 1.26.66.1 with LeviLamina 26.60.13."
+            "$HOME/.local/bin/lip" list >>"$RUNNER_TEMP/production-version-probe.log" 2>&1
+            cat "$RUNNER_TEMP/production-version-probe.log"
+            echo "lip resolved an official package set for production game line 1.26.66."
           else
-            echo "::warning::No supported LeviLamina 26.60.13 installation resolved for BDS 1.26.66.1. Production remains on its current native BDS runtime."
+            echo "::warning::lip did not resolve an official compatible LeviLamina/BDS package set for production game line 1.26.66. Production remains on its current native BDS runtime."
           fi
 
       - name: Upload production compatibility probe log
