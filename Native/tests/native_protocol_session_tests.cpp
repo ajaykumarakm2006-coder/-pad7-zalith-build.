@@ -44,13 +44,13 @@ std::vector<std::uint8_t> makeHandshake(std::int32_t protocol, std::string const
 
 void testStatusHandshakeAndPing() {
     JavaProtocolSession session;
-    const auto handshake = makeHandshake(767, "localhost", 25565,
+    const auto handshake = makeHandshake(777, "localhost", 25565,
         static_cast<std::int32_t>(JavaNextState::status));
     const auto result = session.processPacket(handshake);
 
     check(result.ok(), "valid status handshake was rejected");
     check(result.event == JavaProtocolEvent::handshake_accepted, "handshake event missing");
-    check(result.handshake.protocol_version == 767, "protocol version parsed incorrectly");
+    check(result.handshake.protocol_version == 777, "protocol version parsed incorrectly");
     check(result.handshake.server_address == "localhost", "server address parsed incorrectly");
     check(result.handshake.server_port == 25565U, "server port parsed incorrectly");
     check(session.state() == JavaProtocolState::status, "session did not enter status state");
@@ -72,7 +72,7 @@ void testStatusHandshakeAndPing() {
 
 void testLoginHandshakeParsesUntrustedLoginIdentity() {
     JavaProtocolSession session;
-    const auto handshake = makeHandshake(767, "test.example", 25565,
+    const auto handshake = makeHandshake(777, "test.example", 25565,
         static_cast<std::int32_t>(JavaNextState::login));
     const auto result = session.processPacket(handshake);
     check(result.ok(), "valid login handshake was rejected");
@@ -158,7 +158,7 @@ void testMalformedHandshakeAndUnsupportedStateCloseSession() {
 
     {
         JavaProtocolSession session;
-        const auto handshake = makeHandshake(767, "localhost", 25565, 3);
+        const auto handshake = makeHandshake(777, "localhost", 25565, 3);
         const auto result = session.processPacket(handshake);
         check(result.error == JavaProtocolError::unsupported_next_state,
             "unsupported handshake state was not rejected");
@@ -167,7 +167,7 @@ void testMalformedHandshakeAndUnsupportedStateCloseSession() {
     {
         JavaProtocolSession session;
         const std::string invalidUtf8("\xC0\xAF", 2);
-        const auto handshake = makeHandshake(767, invalidUtf8, 25565, 1);
+        const auto handshake = makeHandshake(777, invalidUtf8, 25565, 1);
         const auto result = session.processPacket(handshake);
         check(result.error == JavaProtocolError::malformed_handshake,
             "invalid UTF-8 host string was not rejected");

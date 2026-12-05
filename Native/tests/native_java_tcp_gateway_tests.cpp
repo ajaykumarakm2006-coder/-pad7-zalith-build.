@@ -184,7 +184,7 @@ void testFragmentedJavaFrameRoundTrip() {
     ClientRuntime runtime;
     TestSocket client = connectClient(gateway.boundPort());
 
-    const std::vector<std::uint8_t> payload{0x00U, 0xFFU, 0x05U, 0x09U, 0x6CU, 0x6F, 0x63, 0x61, 0x6C, 0x68, 0x6F, 0x73, 0x74, 0x63, 0xDD, 0x01U};
+    const std::vector<std::uint8_t> payload{0x00U, 0x89U, 0x06U, 0x09U, 0x6CU, 0x6F, 0x63, 0x61, 0x6C, 0x68, 0x6F, 0x73, 0x74, 0x63, 0xDD, 0x01U};
     auto wire = native::protocol::encodeVarInt(static_cast<std::int32_t>(payload.size()));
     wire.insert(wire.end(), payload.begin(), payload.end());
 
@@ -224,7 +224,7 @@ void testStatusQueryAndPingReply() {
     config.sessions.max_frame_bytes = 2048U;
     config.sessions.max_input_chunk_bytes = 2048U;
     config.sessions.max_total_buffered_bytes = 4096U;
-    config.status_json = R"({"version":{"name":"Native test","protocol":767},"players":{"max":2,"online":0},"description":{"text":"Native status"}})";
+    config.status_json = R"({"version":{"name":"Native test","protocol":777},"players":{"max":2,"online":0},"description":{"text":"Native status"}})";
 
     std::string error;
     check(gateway.start(config, {}, error), "status gateway start failed: " + error);
@@ -233,7 +233,7 @@ void testStatusQueryAndPingReply() {
     TestSocket client = connectClient(gateway.boundPort());
 
     const std::string address = "localhost";
-    std::vector<std::uint8_t> handshake{0x00U, 0xFFU, 0x05U, 0x09U};
+    std::vector<std::uint8_t> handshake{0x00U, 0x89U, 0x06U, 0x09U};
     handshake.insert(handshake.end(), address.begin(), address.end());
     handshake.push_back(0x63U);
     handshake.push_back(0xDDU);
