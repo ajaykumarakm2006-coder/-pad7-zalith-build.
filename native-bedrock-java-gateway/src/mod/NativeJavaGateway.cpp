@@ -12,6 +12,8 @@ NativeJavaGateway& NativeJavaGateway::getInstance() {
 
 NativeJavaGateway::NativeJavaGateway() : mSelf(*ll::mod::NativeMod::current()) {}
 
+NativeJavaGateway::~NativeJavaGateway() = default;
+
 bool NativeJavaGateway::load() {
     mSelf.getLogger().info("Native Java-to-Bedrock gateway prototype loading");
     return true;
