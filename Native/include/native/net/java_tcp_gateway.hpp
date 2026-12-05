@@ -16,6 +16,9 @@ namespace native::net {
 struct JavaTcpGatewayConfig {
     TcpServerConfig tcp;
     protocol::JavaSessionManagerConfig sessions;
+    // JSON body for the Java server-list status response. The gateway wraps it
+    // in the required Java packet ID and VarInt string-length fields.
+    std::string status_json{R"({"version":{"name":"Native development","protocol":0},"players":{"max":48,"online":0,"sample":[]},"description":{"text":"Native C++ test gateway"}})"};
 };
 
 struct JavaTcpGatewayCallbacks {

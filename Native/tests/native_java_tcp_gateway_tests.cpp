@@ -213,6 +213,77 @@ void testFragmentedJavaFrameRoundTrip() {
     check(!gateway.isRunning(), "gateway remained active after stop");
 }
 
+
+void testStatusQueryAndPingReply() {
+    JavaTcpGateway gateway;
+    JavaTcpGatewayConfig config;
+    config.tcp.bind_address = "127.0.0.1";
+    config.tcp.port = 0U;
+    config.tcp.max_connections = 2U;
+    config.sessions.max_sessions = 2U;
+    config.sessions.max_frame_bytes = 2048U;
+    config.sessions.max_input_chunk_bytes = 2048U;
+    config.sessions.max_total_buffered_bytes = 4096U;
+    config.status_json = R"({"version":{"name":"Native test","protocol":767},"players":{"max":2,"online":0},"description":{"text":"Native status"}})";
+
+    std::string error;
+    check(gateway.start(config, {}, error), "status gateway start failed: " + error);
+
+    ClientRuntime runtime;
+    TestSocket client = connectClient(gateway.boundPort());
+
+    const std::string address = "localhost";
+    std::vector<std::uint8_t> handshake{0x00U, 0xFFU, 0x05U, 0x09U};
+    handshake.insert(handshake.end(), address.begin(), address.end());
+    handshake.push_back(0x63U);
+    handshake.push_back(0xDDU);
+    handshake.push_back(0x01U);
+    auto handshakeWire = native::protocol::encodeVarInt(static_cast<std::int32_t>(handshake.size()));
+    handshakeWire.insert(handshakeWire.end(), handshake.begin(), handshake.end());
+    check(sendBytes(client, handshakeWire) == static_cast<int>(handshakeWire.size()),
+        "failed to send status handshake");
+
+    const std::array<std::uint8_t, 1> statusRequest{0x00U};
+    auto requestWire = native::protocol::encodeVarInt(1);
+    requestWire.insert(requestWire.end(), statusRequest.begin(), statusRequest.end());
+    check(sendBytes(client, requestWire) == static_cast<int>(requestWire.size()),
+        "failed to send status request");
+
+    const auto statusPacket = readFrame(client);
+    check(statusPacket.size() > 2U && statusPacket[0] == 0x00U,
+        "server status response packet ID is incorrect");
+    std::size_t stringLengthOffset = 1U;
+    const auto stringLength = native::protocol::decodeVarInt(
+        std::span<std::uint8_t const>(statusPacket).subspan(stringLengthOffset)
+    );
+    check(stringLength.status == native::protocol::VarIntStatus::complete,
+        "server status JSON length VarInt is malformed");
+    stringLengthOffset += stringLength.bytes_consumed;
+    check(stringLength.value >= 0 &&
+        static_cast<std::size_t>(stringLength.value) == statusPacket.size() - stringLengthOffset,
+        "server status JSON length does not match payload");
+    const std::string responseJson(
+        reinterpret_cast<char const*>(statusPacket.data() + stringLengthOffset),
+        statusPacket.size() - stringLengthOffset
+    );
+    check(responseJson == config.status_json, "server status JSON body did not match configuration");
+
+    const std::array<std::uint8_t, 9> pingPayload{
+        0x01U, 0xDEU, 0xADU, 0xBEU, 0xEFU, 0x01U, 0x23U, 0x45U, 0x67U
+    };
+    auto pingWire = native::protocol::encodeVarInt(static_cast<std::int32_t>(pingPayload.size()));
+    pingWire.insert(pingWire.end(), pingPayload.begin(), pingPayload.end());
+    check(sendBytes(client, pingWire) == static_cast<int>(pingWire.size()),
+        "failed to send status ping");
+
+    const auto pingReply = readFrame(client);
+    check(pingReply == std::vector<std::uint8_t>(pingPayload.begin(), pingPayload.end()),
+        "status ping reply did not echo the original payload");
+
+    closeTestSocket(client);
+    gateway.stop();
+}
+
 void testMalformedFrameIsDisconnected() {
     JavaTcpGateway gateway;
     JavaTcpGatewayConfig config;
@@ -246,6 +317,7 @@ int main() {
     try {
         testFragmentedJavaFrameRoundTrip();
         testMalformedFrameIsDisconnected();
+        testStatusQueryAndPingReply();
         std::cout << "Native Java TCP gateway tests: all tests passed\n";
         return 0;
     } catch (std::exception const& error) {

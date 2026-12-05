@@ -40,7 +40,14 @@ bool JavaTcpGateway::start(
         return false;
     }
 
+    if (config.status_json.empty() || config.status_json.size() + 6U > config.sessions.max_frame_bytes) {
+        mSessions.reset();
+        error = "status_json is empty or exceeds the configured Java frame size";
+        return false;
+    }
+
     mMaxFrameBytes = config.sessions.max_frame_bytes;
+    const std::string statusJson = std::move(config.status_json);
     mCallbacks = std::move(callbacks);
 
     TcpServerCallbacks transportCallbacks;
@@ -80,6 +87,30 @@ bool JavaTcpGateway::start(
                 (void)mTransport.disconnect(connection, DisconnectReason::protocol_error);
                 return;
             }
+            if (protocolResult.event == protocol::JavaProtocolEvent::status_request) {
+                auto statusPacket = protocol::encodeVarInt(0);
+                const auto jsonLength = protocol::encodeVarInt(static_cast<std::int32_t>(statusJson.size()));
+                statusPacket.insert(statusPacket.end(), jsonLength.begin(), jsonLength.end());
+                statusPacket.insert(statusPacket.end(), statusJson.begin(), statusJson.end());
+                if (!mTransport.send(connection, statusPacket)) {
+                    (void)mTransport.disconnect(connection, DisconnectReason::io_error);
+                    return;
+                }
+            } else if (protocolResult.event == protocol::JavaProtocolEvent::status_ping) {
+                std::vector<std::uint8_t> pingPacket;
+                pingPacket.reserve(9U);
+                pingPacket.push_back(0x01U);
+                pingPacket.insert(
+                    pingPacket.end(),
+                    protocolResult.ping_payload.begin(),
+                    protocolResult.ping_payload.end()
+                );
+                if (!mTransport.send(connection, pingPacket)) {
+                    (void)mTransport.disconnect(connection, DisconnectReason::io_error);
+                    return;
+                }
+            }
+
             if (mCallbacks.on_protocol_event &&
                 !mCallbacks.on_protocol_event(connection, protocolResult)) {
                 (void)mTransport.disconnect(connection, DisconnectReason::protocol_error);
