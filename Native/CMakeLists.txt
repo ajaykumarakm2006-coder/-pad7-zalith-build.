@@ -1,0 +1,55 @@
+cmake_minimum_required(VERSION 3.20)
+
+project(Native VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+add_library(native_protocol STATIC
+    src/protocol/java_var_int.cpp
+    src/protocol/java_frame_decoder.cpp
+)
+
+target_include_directories(native_protocol
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_compile_features(native_protocol PUBLIC cxx_std_20)
+
+if(MSVC)
+    target_compile_options(native_protocol PRIVATE /W4 /permissive-)
+else()
+    target_compile_options(native_protocol PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+        -Wconversion
+        -Wsign-conversion
+    )
+endif()
+
+include(CTest)
+
+if(BUILD_TESTING)
+    add_executable(native_protocol_tests
+        tests/native_protocol_tests.cpp
+    )
+    target_link_libraries(native_protocol_tests PRIVATE native_protocol)
+    target_compile_features(native_protocol_tests PRIVATE cxx_std_20)
+
+    if(MSVC)
+        target_compile_options(native_protocol_tests PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(native_protocol_tests PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+            -Wconversion
+            -Wsign-conversion
+        )
+    endif()
+
+    add_test(NAME native_protocol_tests COMMAND native_protocol_tests)
+endif()

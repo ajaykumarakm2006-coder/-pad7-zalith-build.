@@ -1,0 +1,34 @@
+name: Native C++ Core
+
+on:
+  push:
+    branches:
+      - native-cpp-translation
+    paths:
+      - 'Native/**'
+      - '.github/workflows/native-cpp-core.yml'
+  pull_request:
+    paths:
+      - 'Native/**'
+      - '.github/workflows/native-cpp-core.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S Native -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --parallel 2
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure

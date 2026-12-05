@@ -1,0 +1,57 @@
+# Native
+
+**Native** is the standalone C++ project for integrating Java Edition players directly into the existing Bedrock Dedicated Server (BDS) process.
+
+The long-term goal is an in-process native translation module: one BDS process, no embedded JVM, and no additional ViaProxy process. BDS remains the authoritative server for the world, entities, inventories, and gameplay.
+
+**Status: experimental / foundation stage**
+
+The first milestone is a portable C++20 protocol core. It currently implements:
+
+- Bounded Java Minecraft VarInt decoding and encoding.
+- Incremental Java packet-frame decoding across fragmented TCP reads.
+- Multiple-frame decoding from one input buffer.
+- Rejection of malformed, overlong, empty, and oversized frames.
+- Standalone CMake tests that do not require BDS or LeviLamina.
+
+**This is not yet a server plugin and cannot accept playable Java clients.** TCP socket ownership, Java login/session authentication, Bedrock identity mapping, BDS peer integration, encryption, and gameplay translation are not implemented.
+
+## Design constraints
+
+1. Keep all translation code native C++; do not embed a JVM.
+2. Keep the live Bedrock server, world, account mappings, authentication settings, and ports unchanged during development.
+3. Do not create a second production proxy or a second BDS instance.
+4. Reuse existing valid Bedrock account mappings; never fabricate identity tokens or bypass Microsoft/Xbox authentication.
+5. Bound per-connection buffers and queues. Reject invalid input before allocating large buffers.
+6. Treat each BDS build as a separate compatibility target. Do not load a native module built for a different server/loader ABI.
+7. Prove memory usage with measurements before claiming a saving.
+
+## Build and test
+
+Requirements: CMake 3.20+ and a C++20 compiler.
+
+```sh
+cmake -S Native -B Native/build -DCMAKE_BUILD_TYPE=Release
+cmake --build Native/build --config Release
+ctest --test-dir Native/build --build-config Release --output-on-failure
+```
+
+No external library is required for the protocol-core milestone.
+
+## Repository layout
+
+- `include/native/protocol`: portable protocol primitives.
+- `src/protocol`: protocol implementations.
+- `tests`: dependency-free test executable.
+- `docs/architecture.md`: target architecture and integration boundaries.
+- `docs/roadmap.md`: staged implementation plan.
+
+## Relationship to the earlier prototype
+
+The earlier `native-bedrock-java-gateway` folder remains an isolated research prototype. Native is a separate implementation path with a standalone core; it does not overwrite or depend on that prototype's current LeviLamina build.
+
+## Current compatibility note
+
+The official LeviLamina supported-versions page currently maps LeviLamina 26.60.x to BDS 1.26.60.6. The production server is 1.26.66.1, so the project must not assume that this loader/API is compatible with the production binary. See [LeviLamina supported versions](https://levimc.org/LeviLamina/versions/) and [LeviLamina's release history](https://github.com/LiteLDev/LeviLamina/releases).
+
+A standalone C++ protocol core lets development continue while the exact BDS integration ABI is verified.

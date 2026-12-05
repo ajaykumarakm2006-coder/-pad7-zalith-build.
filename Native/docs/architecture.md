@@ -1,0 +1,88 @@
+# Native architecture
+
+## Goal
+
+Accept a Java Edition TCP connection inside the BDS process, translate the Java protocol to the Bedrock-side packet/session model, and hand the resulting player session to BDS. Responses follow the reverse path.
+
+The translation engine is C++ throughout. No JVM is loaded into BDS, and no second proxy process is required in the target design.
+
+## Data path
+
+```text
+Java client
+    |
+    | Java TCP protocol
+    v
+In-process TCP transport
+    |
+    v
+Java protocol codec
+    |  framing, compression, encryption, packet-state handling
+    v
+Authentication and account mapper
+    |  validated Java session + existing linked Bedrock account
+    v
+Java <-> Bedrock semantic translator
+    |  login, chunks, movement, entities, inventory, blocks, chat, dimensions
+    v
+BDS adapter / internal peer
+    |
+    v
+Existing BDS NetworkSystem and gameplay
+```
+
+The diagram is the intended design, not a claim that all stages exist today.
+
+## Components and responsibilities
+
+### 1. In-process TCP transport
+
+Owns Java client sockets inside the BDS process. It must use bounded read buffers, explicit connection limits, timeouts, and deterministic shutdown. A listener must remain loopback-only in early tests; a public listener is not enabled by the protocol-core milestone.
+
+### 2. Java protocol codec
+
+Owns Java packet framing, VarInts, packet IDs, protocol states, compression, encryption, and version-specific packet schemas. It must not call BDS APIs directly. The first code milestone implements only the outer VarInt frame boundary.
+
+### 3. Authentication and account mapper
+
+Validates the Java player's online-mode session and maps the authenticated identity to the player's already-linked Bedrock account record. A Bedrock-side login must use valid Bedrock authentication/session material. A Java Microsoft account token is not silently treated as a Bedrock multiplayer token.
+
+Existing player-account registrations must be preserved. No registration reset, fabricated JWT, token substitution, or authentication bypass is allowed.
+
+### 4. Semantic translation
+
+Converts equivalent game concepts, not merely packet numbers. Translation must account for differences in player login, item/block identifiers, entity metadata, inventory rules, chunk encoding, dimensions, movement, commands, chat, and resource packs.
+
+Packet families are enabled incrementally only after round-trip or in-game tests demonstrate correct behavior.
+
+### 5. BDS adapter
+
+The adapter is the only component allowed to depend on a particular BDS/loader ABI. It registers a synthetic in-process peer or equivalent native connection with the BDS networking layer and feeds it valid Bedrock-side packets. BDS remains responsible for world simulation and persistence.
+
+The previous prototype's peer-registration smoke test only demonstrated that a synthetic peer could be registered and then closed on its isolated test runtime. It did not demonstrate Bedrock login, player creation, or playable traffic. Native must revalidate this boundary against its actual target binary.
+
+## Version and loader boundary
+
+LeviLamina is version-coupled to BDS. Its official compatibility table currently lists 26.60.x with BDS 1.26.60.6; the live server target is 1.26.66.1. Do not build a production DLL against the 1.26.60 SDK and load it into 1.26.66.1.
+
+The project therefore keeps its protocol core independent of LeviLamina. The BDS adapter will be added only after a matching supported loader/SDK or a separately validated native integration path is available.
+
+## Memory strategy
+
+The expected advantage is removing the extra Java process/JVM and the proxy-to-BDS network hop. It does not make active player sessions free.
+
+Memory safeguards:
+
+- One connection context per Java player.
+- Bounded packet frames and per-session queues.
+- No unbounded packet history or duplicate world/chunk cache.
+- Reuse immutable packet schemas and translation tables.
+- Keep large resource-pack/blob data on disk or stream it where possible.
+- Track process RSS, allocator usage, per-session buffers, and queue high-water marks.
+- Compare against the current proxy baseline under the same player count and gameplay workload.
+
+No heap or RAM reduction percentage is promised until those measurements exist.
+
+## Production isolation
+
+During development, the production BDS instance, world, ports, Bedrock account records, and existing gateway remain untouched. Integration tests use an isolated server/runtime and test accounts. A cutover requires a separate explicit approval after compatibility, authentication, gameplay, stability, and rollback tests pass.

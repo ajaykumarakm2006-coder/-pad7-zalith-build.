@@ -1,0 +1,72 @@
+# Native implementation roadmap
+
+## Milestone 0 — portable protocol core
+
+Status: **started**
+
+- [x] C++20/CMake project independent of BDS SDK.
+- [x] Java VarInt codec with malformed and overlong input checks.
+- [x] Incremental Java packet frame decoder.
+- [x] Per-frame size limit and fail-closed decoder state.
+- [x] Unit tests and CI build.
+- [ ] Fuzz/property tests for frame and VarInt parsing.
+
+Exit criteria: clean build, all tests pass, parser has bounded allocation behavior.
+
+## Milestone 1 — connection/session foundation
+
+- Add an in-process TCP acceptor behind a disabled-by-default feature flag.
+- Bind to loopback for development only.
+- Add connection lifecycle, deadlines, cancellation, and bounded per-session memory.
+- Add a deterministic fake Java client for fragmented reads, disconnects, and malformed traffic.
+- Do not perform BDS login yet.
+
+Exit criteria: many idle/test sessions remain bounded and shut down cleanly.
+
+## Milestone 2 — Java login and identity
+
+- Pin an explicitly supported Java client protocol version.
+- Implement login-state packet handling and online-mode session verification.
+- Define a secure mapping contract to the existing linked Bedrock account records.
+- Obtain and validate the Bedrock-side session material required by BDS.
+- Preserve all existing registrations and identity mappings.
+
+Exit criteria: no player is admitted with an unverified Java identity or missing/invalid Bedrock session.
+
+## Milestone 3 — BDS native peer adapter
+
+- Select a loader/API that exactly matches the test BDS binary, or validate a direct BDS ABI adapter.
+- Revalidate incoming-peer registration and connection lifetime.
+- Feed only valid Bedrock protocol packets through the BDS networking path.
+- Test teardown, timeout, malformed packets, and server shutdown.
+
+Exit criteria: one synthetic test session reaches BDS login safely without creating a production player.
+
+## Milestone 4 — minimum playable translation
+
+Implement and test in this order:
+
+1. Login, play configuration, keepalive, disconnect.
+2. Join game, player abilities, position and rotation.
+3. Chunk and dimension data.
+4. Entity spawn, metadata and movement.
+5. Blocks and interactions.
+6. Inventory, items and container transactions.
+7. Chat, commands, resource packs and remaining gameplay.
+
+Each feature needs protocol tests and isolated in-game tests before the next family is enabled.
+
+## Milestone 5 — load, memory and cutover validation
+
+- Test 1, then 3–5, then the planned 15-player load.
+- Measure BDS process RSS and memory attributable to Native.
+- Compare against the existing shared ViaProxy setup under equivalent conditions.
+- Validate disconnect/reconnect, multiple mapped accounts, and resource-pack delivery.
+- Prepare rollback and only then consider a production cutover.
+
+## Non-goals for early milestones
+
+- Do not replace BDS with a Java server.
+- Do not add a second proxy to production.
+- Do not modify the live world, account map, authentication configuration, or ports.
+- Do not claim Java clients can join until the complete login and gameplay path is tested.
