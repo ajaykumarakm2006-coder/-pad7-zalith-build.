@@ -79,7 +79,7 @@ jobs:
 
       - name: Configure server mod
         working-directory: native-bedrock-java-gateway
-        run: xmake f -a x64 -m release -p windows -v --target_type=server -y
+        run: xmake f -a x64 -m release -p windows -v --target_type=server --peer_probe=y -y
 
       - name: Build server mod
         working-directory: native-bedrock-java-gateway
