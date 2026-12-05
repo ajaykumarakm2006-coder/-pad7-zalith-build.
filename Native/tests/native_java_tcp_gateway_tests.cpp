@@ -294,6 +294,7 @@ void testMalformedFrameIsDisconnected() {
     config.sessions.max_frame_bytes = 128U;
     config.sessions.max_input_chunk_bytes = 128U;
     config.sessions.max_total_buffered_bytes = 256U;
+    config.status_json = R"({"version":{"name":"Native test","protocol":0}})";
 
     std::string error;
     check(gateway.start(config, {}, error), "malformed-frame gateway start failed: " + error);
