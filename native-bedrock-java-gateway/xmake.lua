@@ -8,6 +8,14 @@ option("target_type")
     set_values("server", "client")
 option_end()
 
+-- Enable only for isolated BDS integration tests. Never set this for a
+-- production mod build; the probe creates and immediately closes a synthetic
+-- loopback NetworkPeer connection without a player or authentication data.
+option("peer_probe")
+    set_default(false)
+    set_showmenu(true)
+option_end()
+
 -- Pin to the same LeviLamina release installed in the isolated test runtime.
 add_requires("levilamina 26.60.13", {configs = {target_type = get_config("target_type")}})
 add_requires("levibuildscript")
@@ -37,6 +45,9 @@ target("native-java-gateway")
             {tools = {"clang_cl"}}
         )
         set_toolchains("clang-cl")
+    end
+    if has_config("peer_probe") then
+        add_defines("NATIVE_GATEWAY_PEER_PROBE=1")
     end
     add_packages("levilamina")
     add_syslinks("ws2_32")
