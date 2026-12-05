@@ -8,7 +8,8 @@ option("target_type")
     set_values("server", "client")
 option_end()
 
-add_requires("levilamina 26.60.*", {configs = {target_type = get_config("target_type")}})
+-- Pin to the same LeviLamina release installed in the isolated test runtime.
+add_requires("levilamina 26.60.13", {configs = {target_type = get_config("target_type")}})
 add_requires("levibuildscript")
 
 if not has_config("vs_runtime") then
