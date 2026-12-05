@@ -144,4 +144,24 @@ if(BUILD_TESTING)
         )
     endif()
     add_test(NAME native_protocol_session_tests COMMAND native_protocol_session_tests)
+
+    add_executable(native_bounded_packet_queue_tests
+        tests/native_bounded_packet_queue_tests.cpp
+    )
+    target_link_libraries(native_bounded_packet_queue_tests PRIVATE native_protocol)
+    target_compile_features(native_bounded_packet_queue_tests PRIVATE cxx_std_20)
+
+    if(MSVC)
+        target_compile_options(native_bounded_packet_queue_tests PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(native_bounded_packet_queue_tests PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+            -Wconversion
+            -Wsign-conversion
+        )
+    endif()
+    add_test(NAME native_bounded_packet_queue_tests COMMAND native_bounded_packet_queue_tests)
+
 endif()

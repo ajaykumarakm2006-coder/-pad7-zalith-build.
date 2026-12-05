@@ -59,7 +59,7 @@ Packet families are enabled incrementally only after round-trip or in-game tests
 
 The adapter is the only component allowed to depend on a particular BDS/loader ABI. It registers a synthetic in-process peer or equivalent native connection with the BDS networking layer and feeds it valid Bedrock-side packets. BDS remains responsible for world simulation and persistence.
 
-The existing isolated LeviLamina prototype has a status-only listener; it does not register a player or demonstrate gameplay. The public `ServerNetworkSystem::onNewIncomingConnection` API is currently marked not publicly available in the LeviLamina API reference, so a supported in-process peer-injection path needs explicit MCAPI access or a separately validated BDS ABI adapter. Do not guess private symbols or load the 1.26.60 adapter into a different BDS build.
+The existing isolated LeviLamina prototype has a status-only listener; it does not register a player or demonstrate gameplay. The current API reference declares `NetworkSystem::onNewIncomingConnection` as a public virtual callback, but that alone does not prove a safe injection path: the engine's `NetworkConnection` constructor is still marked unavailable, and the peer identifier, authentication state, scheduler ownership, packet security, and teardown behavior need an isolated runtime test. A new `JavaTranslationPeer` implements only the abstract `NetworkPeer` packet handoff with bounded queues; it is not yet registered with BDS and is not a playable adapter. Do not guess private symbols or load the 1.26.60 adapter into a different BDS build.
 
 ## Version and loader boundary
 

@@ -61,10 +61,13 @@ Exit criteria: no player is admitted with an unverified Java identity or missing
 
 ## Milestone 4 — BDS native peer adapter
 
-Current blocker: the supported LeviLamina incoming-connection entry point is marked not publicly available in the API reference, and no matching official LeviLamina build for the production BDS 1.26.66.1 was found. The isolated 1.26.60.6 test BDS can only be used for ABI experiments, not as evidence of production compatibility.
+Current status: a bounded custom `NetworkPeer` packet handoff primitive has been added and receives its own portable queue tests. It is not yet registered with BDS. The current API reference exposes `NetworkSystem::onNewIncomingConnection` as a public virtual callback, but the engine's `NetworkConnection` constructor remains marked unavailable; identity creation, authentication state, scheduler ownership, packet security, and teardown must be proven in an isolated runtime. No matching official LeviLamina build for production BDS 1.26.66.1 has been confirmed. The isolated 1.26.60.6 test BDS can only be used for ABI experiments, not as evidence of production compatibility.
 
 
+- [x] Add a bounded `NetworkPeer` queue bridge with FIFO metadata/timestamp preservation and graceful/fatal close semantics.
+- [x] Add portable tests for packet-count, per-packet, aggregate-byte, FIFO, close, and concurrent-producer behavior.
 - Select a loader/API that exactly matches the test BDS binary, or validate a direct BDS ABI adapter.
+- Validate whether the public virtual `NetworkSystem::onNewIncomingConnection` callback can safely register a custom peer on the pinned SDK.
 - Revalidate incoming-peer registration and connection lifetime.
 - Feed only valid Bedrock protocol packets through the BDS networking path.
 - Test teardown, timeout, malformed packets, and server shutdown.

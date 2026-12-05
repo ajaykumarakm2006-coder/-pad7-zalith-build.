@@ -123,6 +123,14 @@ jobs:
         with:
           llvm-version: 22
 
+      - name: Cache xmake packages
+        uses: actions/cache@v4
+        with:
+          path: ~/AppData/Local/.xmake
+          key: native-xmake-${{ runner.os }}-${{ hashFiles('Native/levilamina-plugin/xmake.lua') }}
+          restore-keys: |
+            native-xmake-${{ runner.os }}-
+
       - name: Update LeviMC package repository
         shell: pwsh
         run: |
