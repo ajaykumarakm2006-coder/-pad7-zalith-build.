@@ -7,6 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(native_protocol STATIC
+    src/net/bounded_packet_queue.cpp
     src/protocol/java_var_int.cpp
     src/protocol/java_frame_decoder.cpp
     src/protocol/java_session_manager.cpp
