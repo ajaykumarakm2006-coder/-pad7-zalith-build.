@@ -61,7 +61,7 @@ Exit criteria: no player is admitted with an unverified Java identity or missing
 
 ## Milestone 4 — BDS native peer adapter
 
-Current status: a bounded custom `NetworkPeer` packet handoff primitive and an opt-in `BdsPeerRegistrar` have been added. The registrar queues work via `ServerInstance::queueForServerThread` and calls the public virtual `NetworkSystem::onNewIncomingConnection` with a synthetic RakNet-style identifier. It is not called automatically; compile and isolated runtime acceptance/teardown still need verification. Authentication state, valid Bedrock login material, packet security, and gameplay are not implemented. No matching official LeviLamina build for production BDS 1.26.66.1 has been confirmed. The isolated 1.26.60.6 test BDS can only be used for ABI experiments, not as evidence of production compatibility.
+Current status: a bounded custom `NetworkPeer` packet handoff primitive and an opt-in `BdsPeerRegistrar` have been added. The registrar queues work via `ll::thread::ServerThreadExecutor` and calls the public virtual `NetworkSystem::onNewIncomingConnection` with a synthetic RakNet-style identifier. It is not called automatically; compile and isolated runtime acceptance/teardown still need verification. Authentication state, valid Bedrock login material, packet security, and gameplay are not implemented. No matching official LeviLamina build for production BDS 1.26.66.1 has been confirmed. The isolated 1.26.60.6 test BDS can only be used for ABI experiments, not as evidence of production compatibility.
 
 
 - [x] Add a bounded `NetworkPeer` queue bridge with FIFO metadata/timestamp preservation and graceful/fatal close semantics.
