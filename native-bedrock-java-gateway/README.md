@@ -5,9 +5,9 @@ This is an isolated LeviLamina server mod for the BDS 1.26.60 / LeviLamina 26.60
 ## Safety boundary
 
 - Runs only in the test workspace, never in the production BDS container.
-- Initial listener binds to 127.0.0.1:25578 only.
-- Initial milestone implements Java protocol handshake and status/ping only.
-- Login is explicitly rejected until native Bedrock session integration exists.
+- The Java status listener binds to 127.0.0.1:25578 only.
+- The initial milestone implements Java protocol handshake and status/ping.
+- Java Login Start is deliberately rejected until protocol translation and Bedrock identity handling are implemented.
 - No production player authentication, account mappings, world data, or ports are touched.
 
 ## Build
@@ -15,29 +15,23 @@ This is an isolated LeviLamina server mod for the BDS 1.26.60 / LeviLamina 26.60
 This mod uses the official LeviLamina 26.60 mod toolchain (Windows x64, clang-cl, Visual Studio C++/Windows SDK):
 
     xmake repo -u
-    xmake f -a x64 -m release -p windows --target_type=server -y
+    xmake f -a x64 -m release -p windows --target_type=server --peer_probe=y -y
     xmake -v -y
 
-The CI workflow builds only the server mod on a Windows runner. It packages source as a tarball because the repository's trailing-period name cannot be used as a Windows checkout directory; the workflow initializes local Git metadata for LeviBuildScript's mod packer.
+The `peer_probe` option is a test-only compile flag. It is enabled by the isolated CI workflow to exercise `NetworkSystem::onNewIncomingConnection` with a synthetic loopback peer and request immediate cleanup. Omit `--peer_probe=y` from production builds.
+
+The CI workflow packages source as a tarball because the repository's trailing-period name cannot be used as a Windows checkout directory; it initializes local Git metadata for LeviBuildScript's mod packer.
+
+## Verified milestones
+
+1. Native DLL compiles against the pinned LeviLamina 26.60.13 SDK.
+2. LeviLamina loads and enables the module on isolated BDS 1.26.60.
+3. Java status handshake and ping succeed on loopback TCP 25578.
+4. Java Login Start is parsed and receives the deliberate "translation not implemented" disconnect.
+5. The bounded `PacketPipeNetworkPeer` mailbox compiles, with a 256-packet, 8 MiB per-direction queue cap and a 2 MiB per-packet limit.
+
+The isolated CI build is now probing the BDS incoming-connection API. That test does not create a player, does not bypass authentication, and is not a playable Java gateway.
 
 ## Transport boundary
 
-PacketPipeNetworkPeer implements the three required NetworkPeer operations and provides bounded, thread-safe incoming/outgoing queues. The queues cap memory at 256 packets and 8 MiB per direction, with a 2 MiB per-packet limit. Queue overflow marks the peer broken instead of silently dropping data.
-
-Important: this is only the mailbox between a future translator and BDS. Incoming data must already be in the Bedrock packet stream expected by BDS; outgoing data still needs Java protocol translation before it can be written to the Java TCP connection. The class is not registered with NetworkSystem yet.
-
-## Milestones
-
-1. Load and unload the native module safely.
-2. Verify Java status handshake and ping response on loopback.
-3. Implement a bounded NetworkPeer transport boundary.
-4. Validate synthetic peer registration and BDS connection lifecycle in an isolated server.
-5. Add the first narrow Java login/Bedrock login mapping, using a test-only offline authentication mode if BDS supports it.
-6. Expand the Java/Bedrock packet translation and account identity handling only after the login path is proven.
-
-This is not yet a playable Java gateway.
-
-
-## Build note
-
-The Windows CI build compiles the pinned LeviLamina dependency from source when no compatible package cache is available. Allow up to 60 minutes for a cold build before evaluating the native module build itself.
+`PacketPipeNetworkPeer` provides a thread-safe, bounded mailbox for a future protocol translator. Incoming payloads must already be valid Bedrock packet-stream data; outgoing BDS packets still need Java protocol translation before TCP delivery. The peer-registration smoke test is separate from translation and authentication.
