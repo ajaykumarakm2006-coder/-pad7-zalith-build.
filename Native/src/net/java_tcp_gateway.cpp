@@ -92,7 +92,7 @@ bool JavaTcpGateway::start(
                 const auto jsonLength = protocol::encodeVarInt(static_cast<std::int32_t>(statusJson.size()));
                 statusPacket.insert(statusPacket.end(), jsonLength.begin(), jsonLength.end());
                 statusPacket.insert(statusPacket.end(), statusJson.begin(), statusJson.end());
-                if (!mTransport.send(connection, statusPacket)) {
+                if (!sendPacket(connection, statusPacket)) {
                     (void)mTransport.disconnect(connection, DisconnectReason::io_error);
                     return;
                 }
@@ -105,7 +105,7 @@ bool JavaTcpGateway::start(
                     protocolResult.ping_payload.begin(),
                     protocolResult.ping_payload.end()
                 );
-                if (!mTransport.send(connection, pingPacket)) {
+                if (!sendPacket(connection, pingPacket)) {
                     (void)mTransport.disconnect(connection, DisconnectReason::io_error);
                     return;
                 }
