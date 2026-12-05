@@ -102,6 +102,43 @@ namespace {
     return true;
 }
 
+
+[[nodiscard]] bool readLoginStartName(
+    std::span<std::uint8_t const> input,
+    std::size_t& offset,
+    std::string& value
+) {
+    std::int32_t signedLength = 0;
+    if (!readVarInt(input, offset, signedLength) || signedLength <= 0) {
+        return false;
+    }
+
+    const auto length = static_cast<std::size_t>(signedLength);
+    if (length > JavaProtocolSession::MaxLoginStartNameBytes ||
+        length > input.size() - offset) {
+        return false;
+    }
+
+    const auto bytes = input.subspan(offset, length);
+    if (!validUtf8(bytes)) {
+        return false;
+    }
+
+    std::size_t codepoints = 0U;
+    for (std::uint8_t byte : bytes) {
+        if ((byte & 0xC0U) != 0x80U) {
+            ++codepoints;
+        }
+    }
+    if (codepoints == 0U || codepoints > 16U) {
+        return false;
+    }
+
+    value.assign(reinterpret_cast<char const*>(bytes.data()), bytes.size());
+    offset += length;
+    return true;
+}
+
 [[nodiscard]] JavaProtocolResult fail(JavaProtocolError error) {
     JavaProtocolResult result;
     result.error = error;
@@ -188,15 +225,22 @@ JavaProtocolResult JavaProtocolSession::processPacket(std::span<std::uint8_t con
     }
 
     if (mState == JavaProtocolState::login) {
-        if (packetId != 0 ||
-            payload.size() - offset > MaxLoginStartPayloadBytes) {
+        if (packetId != 0 || payload.size() - offset > MaxLoginStartPayloadBytes) {
             mState = JavaProtocolState::closed;
             return fail(JavaProtocolError::malformed_login_start);
         }
 
         JavaProtocolResult result;
+        if (!readLoginStartName(payload, offset, result.login_username) ||
+            payload.size() - offset != result.login_uuid.size()) {
+            mState = JavaProtocolState::closed;
+            return fail(JavaProtocolError::malformed_login_start);
+        }
+        for (std::size_t i = 0U; i < result.login_uuid.size(); ++i) {
+            result.login_uuid[i] = payload[offset + i];
+        }
+
         result.event = JavaProtocolEvent::login_start;
-        result.login_start_payload.assign(payload.begin() + static_cast<std::ptrdiff_t>(offset), payload.end());
         mState = JavaProtocolState::login_start_received;
         return result;
     }

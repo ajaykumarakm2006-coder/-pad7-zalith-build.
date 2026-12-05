@@ -56,20 +56,22 @@ struct JavaProtocolResult {
     JavaProtocolError error{JavaProtocolError::none};
     JavaHandshakeInfo handshake;
     std::array<std::uint8_t, 8> ping_payload{};
-    // Login Start is surfaced for a future authentication layer, but is not
-    // parsed or accepted as authenticated identity by this state machine.
-    std::vector<std::uint8_t> login_start_payload;
+    // Parsed transport identity fields only; these are untrusted until a
+    // separate online-mode session verification step succeeds.
+    std::string login_username;
+    std::array<std::uint8_t, 16> login_uuid{};
 
     [[nodiscard]] bool ok() const noexcept { return error == JavaProtocolError::none; }
 };
 
 // Minimal version-independent outer Java connection state machine.
-// Handles the handshake envelope, status request/ping, and identification of
-// the Login Start packet. It does not implement login authentication.
+// Handles the handshake envelope, status request/ping, and Login Start schema.
+// Login name/UUID are untrusted identifiers until online-mode auth succeeds.
 class JavaProtocolSession final {
 public:
     static constexpr std::size_t MaxHandshakeAddressBytes = 1020U;
-    static constexpr std::size_t MaxLoginStartPayloadBytes = 1024U;
+    static constexpr std::size_t MaxLoginStartNameBytes = 64U;
+    static constexpr std::size_t MaxLoginStartPayloadBytes = 82U;
 
     [[nodiscard]] JavaProtocolResult processPacket(std::span<std::uint8_t const> payload);
 
