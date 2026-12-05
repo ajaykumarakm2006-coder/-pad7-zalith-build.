@@ -34,7 +34,7 @@ jobs:
   build:
     needs: package-source
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     steps:
       - uses: actions/download-artifact@v4
         with:
