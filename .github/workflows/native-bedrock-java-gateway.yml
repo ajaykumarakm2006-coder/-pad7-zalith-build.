@@ -30,6 +30,7 @@ jobs:
   build:
     needs: package-source
     runs-on: windows-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -60,7 +61,7 @@ jobs:
 
       - name: Configure server mod
         working-directory: native-bedrock-java-gateway
-        run: xmake f -a x64 -m release -p windows --target_type=server -y
+        run: xmake f -a x64 -m release -p windows -v --target_type=server -y
 
       - name: Build server mod
         working-directory: native-bedrock-java-gateway
