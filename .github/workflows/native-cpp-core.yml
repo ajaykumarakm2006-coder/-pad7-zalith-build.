@@ -104,10 +104,12 @@ jobs:
     timeout-minutes: 30
     defaults:
       run:
-        working-directory: Native/levilamina-plugin
+        working-directory: NativeRepo/Native/levilamina-plugin
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          path: NativeRepo
 
       - name: Set up xmake
         uses: xmake-io/github-action-setup-xmake@v1
@@ -116,7 +118,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/AppData/Local/.xmake
-          key: native-ll-26.60.13-${{ hashFiles('Native/levilamina-plugin/xmake.lua') }}
+          key: native-ll-26.60.13-${{ hashFiles('NativeRepo/Native/levilamina-plugin/xmake.lua') }}
           restore-keys: |
             native-ll-26.60.13-
 
@@ -138,5 +140,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: native-java-gateway-server-win-x64
-          path: Native/levilamina-plugin/bin/
+          path: NativeRepo/Native/levilamina-plugin/bin/
           if-no-files-found: error
