@@ -62,7 +62,7 @@ bool JavaTcpGateway::start(
         }
     };
 
-    transportCallbacks.on_data = [this](ConnectionId connection, std::span<std::uint8_t const> bytes) {
+    transportCallbacks.on_data = [this, statusJson](ConnectionId connection, std::span<std::uint8_t const> bytes) {
         if (!mSessions) {
             (void)mTransport.disconnect(connection, DisconnectReason::protocol_error);
             return;
