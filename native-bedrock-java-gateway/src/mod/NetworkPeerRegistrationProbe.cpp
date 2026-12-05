@@ -7,7 +7,6 @@
 #include "mc/deps/certificates/WebKey.h"
 #include "mc/network/NetworkIdentifier.h"
 #include "mc/network/NetworkSystem.h"
-#include "mc/network/connection/DisconnectFailReason.h"
 #include "mod/PacketPipeNetworkPeer.h"
 
 #include <cstring>
@@ -24,9 +23,11 @@ bool runNetworkPeerRegistrationProbe(ll::mod::NativeMod& mod) {
         return false;
     }
 
+    // Copy BDS's canonical invalid identifier so we do not invoke the
+    // non-exported NetherNet::NetworkID default constructor from this DLL.
     // Address identities store a native sockaddr in NetworkIdentifier::mSock.
     // Keep this synthetic endpoint on loopback and reserve a non-listening port.
-    ::NetworkIdentifier identifier{};
+    ::NetworkIdentifier identifier = ::NetworkIdentifier::INVALID_ID();
     sockaddr_in address{};
     address.sin_family      = AF_INET;
     address.sin_port        = htons(25979);
@@ -43,6 +44,7 @@ bool runNetworkPeerRegistrationProbe(ll::mod::NativeMod& mod) {
     }
 
     auto peer = std::make_shared<PacketPipeNetworkPeer>();
+    auto peerControl = peer;
     bool accepted = false;
     try {
         accepted = network->onNewIncomingConnection(identifier, std::move(peer), std::nullopt);
@@ -65,10 +67,13 @@ bool runNetworkPeerRegistrationProbe(ll::mod::NativeMod& mod) {
         recorded
     );
 
-    // The synthetic peer has no protocol/authentication data. Request immediate
-    // cleanup so it can never proceed to a player or login state.
-    network->setCloseConnection(identifier, ::Connection::DisconnectFailReason::Disconnected);
-    mod.getLogger().info("NetworkPeer probe: cleanup requested");
+    // The synthetic peer has no protocol/authentication data. Mark the peer
+    // broken; BDS observes BrokenData from _receivePacket() and retires the
+    // transport through its normal network update path.
+    peerControl->close();
+    mod.getLogger().info(
+        "NetworkPeer probe: synthetic peer closed; BDS cleanup will follow its normal receive loop"
+    );
 
     return recorded;
 }
