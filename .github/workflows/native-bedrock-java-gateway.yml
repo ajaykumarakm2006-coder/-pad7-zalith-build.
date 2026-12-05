@@ -90,3 +90,114 @@ jobs:
           name: native-java-gateway-server-win-x64
           path: native-bedrock-java-gateway/bin/
           if-no-files-found: error
+
+  linux-wine-runtime-test:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-java-gateway-server-win-x64
+          path: native-module
+
+      - name: Install lip
+        shell: bash
+        run: |
+          curl -fsSL https://levimc.org/lip/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/lip" --version
+
+      - name: Set up supported Windows BDS under Wine
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/levilamina-wine-test"
+          cd "$RUNNER_TEMP/levilamina-wine-test"
+          "$HOME/.local/bin/lip" setup --game 1.26.60.6 --loader levilamina@26.60.13 --accept-eula
+          mkdir -p mods/native-java-gateway
+          cp "$GITHUB_WORKSPACE/native-module/native-java-gateway/manifest.json" mods/native-java-gateway/
+          cp "$GITHUB_WORKSPACE/native-module/native-java-gateway/native-java-gateway.dll" mods/native-java-gateway/
+
+      - name: Start isolated BDS through Wine and verify Java status/ping
+        shell: bash
+        run: |
+          set -euo pipefail
+          BDS_DIR="$RUNNER_TEMP/levilamina-wine-test"
+          LOG="$RUNNER_TEMP/levilamina-wine-test.log"
+          (
+            cd "$BDS_DIR"
+            timeout --signal=TERM 150s "$HOME/.local/bin/lip" run
+          ) >"$LOG" 2>&1 &
+          BDS_PID=$!
+          cleanup() {
+            kill "$BDS_PID" 2>/dev/null || true
+            wait "$BDS_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          READY=0
+          for _ in $(seq 1 75); do
+            if grep -Fq "Java status listener active on 127.0.0.1:25578" "$LOG"; then
+              READY=1
+              break
+            fi
+            if ! kill -0 "$BDS_PID" 2>/dev/null; then
+              cat "$LOG"
+              echo "BDS/Wine exited before the gateway listener became ready" >&2
+              exit 1
+            fi
+            sleep 2
+          done
+
+          if [ "$READY" -ne 1 ]; then
+            cat "$LOG"
+            echo "Timed out waiting for the native mod listener under Wine" >&2
+            exit 1
+          fi
+
+          python3 "$GITHUB_WORKSPACE/native-bedrock-java-gateway/scripts/java_status_smoke.py"
+          cat "$LOG"
+
+      - name: Upload Linux/Wine runtime log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-java-gateway-linux-wine-log
+          path: ${{ runner.temp }}/levilamina-wine-test.log
+          if-no-files-found: ignore
+
+  production-version-compatibility-probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Install lip
+        shell: bash
+        run: |
+          curl -fsSL https://levimc.org/lip/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/lip" --version
+
+      - name: Check whether LeviLamina supports production BDS 1.26.66.1
+        shell: bash
+        run: |
+          set +e
+          mkdir -p "$RUNNER_TEMP/production-version-probe"
+          cd "$RUNNER_TEMP/production-version-probe"
+          "$HOME/.local/bin/lip" setup --game 1.26.66.1 --loader levilamina@26.60.13 --accept-eula >"$RUNNER_TEMP/production-version-probe.log" 2>&1
+          STATUS=$?
+          cat "$RUNNER_TEMP/production-version-probe.log"
+          if [ "$STATUS" -eq 0 ]; then
+            echo "lip resolved BDS 1.26.66.1 with LeviLamina 26.60.13."
+          else
+            echo "::warning::No supported LeviLamina 26.60.13 installation resolved for BDS 1.26.66.1. Production remains on its current native BDS runtime."
+          fi
+
+      - name: Upload production compatibility probe log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-bds-1.26.66.1-compatibility-probe
+          path: ${{ runner.temp }}/production-version-probe.log
+          if-no-files-found: ignore
