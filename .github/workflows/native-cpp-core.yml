@@ -99,3 +99,44 @@ jobs:
               assert read_frame(sock) == ping, "ping payload mismatch"
               print(f"EXTERNAL_JAVA_STATUS_AND_PING_PASS {host}:{port} protocol={protocol}")
           PY
+  bds-plugin-build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: Native/levilamina-plugin
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up xmake
+        uses: xmake-io/github-action-setup-xmake@v1
+
+      - name: Cache xmake packages
+        uses: actions/cache@v4
+        with:
+          path: ~/AppData/Local/.xmake
+          key: native-ll-26.60.13-${{ hashFiles('Native/levilamina-plugin/xmake.lua') }}
+          restore-keys: |
+            native-ll-26.60.13-
+
+      - name: Set up LLVM
+        uses: ZhongRuoyu/setup-llvm@v0
+        with:
+          llvm-version: 22
+
+      - name: Update LeviMC package repository
+        run: xmake repo -u
+
+      - name: Configure isolated BDS adapter
+        run: xmake f -a x64 -m release -p windows --target_type=server -y
+
+      - name: Build in-process BDS module
+        run: xmake -v -y
+
+      - name: Upload native BDS module
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-java-gateway-server-win-x64
+          path: Native/levilamina-plugin/bin/
+          if-no-files-found: error

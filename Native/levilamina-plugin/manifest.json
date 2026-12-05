@@ -1,0 +1,7 @@
+{
+    "name": "native-java-gateway",
+    "entry": "native-java-gateway.dll",
+    "version": "0.2.0",
+    "type": "native",
+    "platform": "server"
+}
