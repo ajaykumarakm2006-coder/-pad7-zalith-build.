@@ -2,6 +2,7 @@
 
 #include "ll/api/mod/NativeMod.h"
 
+#include <future>
 #include <thread>
 
 namespace native_java_gateway {
@@ -18,7 +19,7 @@ public:
     void stop();
 
 private:
-    void run(std::stop_token token);
+    void run(std::stop_token token, std::promise<bool> startup);
 
     ll::mod::NativeMod& mMod;
     std::jthread        mThread;
