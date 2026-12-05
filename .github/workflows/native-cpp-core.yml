@@ -32,3 +32,16 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build --output-on-failure
+
+      - name: Probe public Native test listener
+        continue-on-error: true
+        run: |
+          python3 - <<'PY'
+          import socket
+          host, port = "172.237.38.221", 25580
+          try:
+              with socket.create_connection((host, port), timeout=8):
+                  print(f"EXTERNAL_TCP_REACHABLE {host}:{port}")
+          except OSError as exc:
+              print(f"EXTERNAL_TCP_UNREACHABLE {host}:{port}: {exc}")
+          PY
