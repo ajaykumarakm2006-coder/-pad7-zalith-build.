@@ -13,12 +13,31 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    runs-on: windows-latest
+  package-source:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Package native module source
+        run: tar -czf native-java-gateway-source.tar.gz native-bedrock-java-gateway
+
+      - uses: actions/upload-artifact@v4
         with:
-          path: source
+          name: native-java-gateway-source
+          path: native-java-gateway-source.tar.gz
+          if-no-files-found: error
+
+  build:
+    needs: package-source
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-java-gateway-source
+          path: .
+
+      - name: Extract source
+        run: tar -xzf native-java-gateway-source.tar.gz
 
       - name: Setup xmake
         uses: xmake-io/github-action-setup-xmake@v1
@@ -26,7 +45,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/AppData/Local/.xmake
-          key: xmake-native-gateway-${{ hashFiles('source/native-bedrock-java-gateway/xmake.lua') }}
+          key: xmake-native-gateway-${{ hashFiles('native-bedrock-java-gateway/xmake.lua') }}
           restore-keys: |
             xmake-native-gateway-
 
@@ -36,18 +55,19 @@ jobs:
           llvm-version: 22
 
       - name: Update LeviMC package repository
-        working-directory: source/native-bedrock-java-gateway
+        working-directory: native-bedrock-java-gateway
         run: xmake repo -u
 
       - name: Configure server mod
-        working-directory: source/native-bedrock-java-gateway
+        working-directory: native-bedrock-java-gateway
         run: xmake f -a x64 -m release -p windows --target_type=server -y
 
       - name: Build server mod
-        working-directory: source/native-bedrock-java-gateway
+        working-directory: native-bedrock-java-gateway
         run: xmake -v -y
 
       - uses: actions/upload-artifact@v4
         with:
           name: native-java-gateway-server-win-x64
-          path: source/native-bedrock-java-gateway/bin/
+          path: native-bedrock-java-gateway/bin/
+          if-no-files-found: error
