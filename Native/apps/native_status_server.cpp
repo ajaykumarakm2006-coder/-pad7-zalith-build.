@@ -6,6 +6,7 @@
 #include <iostream>
 #include <string>
 #include <thread>
+#include <utility>
 #include <chrono>
 
 namespace {
@@ -56,9 +57,7 @@ int main(int argc, char** argv) {
     config.sessions.max_total_buffered_bytes = 512U * 1024U;
     config.sessions.max_input_chunk_bytes = 16U * 1024U;
     config.status_json =
-        R"({"version":{"name":"1.21.11 (Native status-only)","protocol":774},)"
-        R"("players":{"max":8,"online":0,"sample":[]},)"
-        R"("description":{"text":"Native C++ test endpoint - status ping only; login/gameplay disabled"}})";
+        R"json({"version":{"name":"1.21.11 (Native status-only)","protocol":774},"players":{"max":8,"online":0,"sample":[]},"description":{"text":"Native C++ test endpoint - status ping only; login/gameplay disabled"}})json";
 
     native::net::JavaTcpGateway gateway;
     std::string error;
