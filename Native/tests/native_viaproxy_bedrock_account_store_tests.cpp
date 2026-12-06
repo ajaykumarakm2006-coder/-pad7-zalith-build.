@@ -43,10 +43,7 @@ std::string base64(std::span<std::uint8_t const> bytes) {
     return output;
 }
 
-std::string base64Url(std::string_view value) {
-    const auto bytes = std::span<std::uint8_t const>(
-        reinterpret_cast<std::uint8_t const*>(value.data()), value.size()
-    );
+std::string base64Url(std::span<std::uint8_t const> bytes) {
     std::string encoded = base64(bytes);
     while (!encoded.empty() && encoded.back() == '=') {
         encoded.pop_back();
@@ -56,6 +53,12 @@ std::string base64Url(std::string_view value) {
         else if (character == '/') character = '_';
     }
     return encoded;
+}
+
+std::string base64Url(std::string_view value) {
+    return base64Url(std::span<std::uint8_t const>(
+        reinterpret_cast<std::uint8_t const*>(value.data()), value.size()
+    ));
 }
 
 std::string makeJwt(std::string_view payload) {
