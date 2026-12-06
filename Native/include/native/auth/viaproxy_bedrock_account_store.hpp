@@ -13,6 +13,8 @@
 
 #include <openssl/evp.h>
 
+namespace native::json { struct Value; }
+
 namespace native::auth {
 
 // Move-only secret storage; backing bytes are cleansed before release.
@@ -75,6 +77,12 @@ public:
 
 private:
     friend class ViaProxyBedrockAccountStore;
+    friend bool parseViaProxyBedrockAccount(
+        native::json::Value const&,
+        std::size_t,
+        ViaProxyBedrockAccount&,
+        std::string&
+    );
     SecureString mMultiplayerToken;
     SecureString mMojangJwt;
     SecureString mIdentityJwt;

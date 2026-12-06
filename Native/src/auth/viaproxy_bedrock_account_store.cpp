@@ -370,7 +370,9 @@ private:
     });
 }
 
-[[nodiscard]] bool parseBedrockAccount(
+} // namespace
+
+bool parseViaProxyBedrockAccount(
     native::json::Value const& json,
     std::size_t accountIndex,
     ViaProxyBedrockAccount& account,
@@ -494,8 +496,6 @@ private:
     return true;
 }
 
-} // namespace
-
 SecureString::SecureString(std::string_view value) { assign(value); }
 SecureString::~SecureString() { clear(); }
 
@@ -618,7 +618,7 @@ bool ViaProxyBedrockAccountStore::loadFromJson(
         }
 
         ViaProxyBedrockAccount account;
-        if (!parseBedrockAccount(item, index, account, error)) {
+        if (!parseViaProxyBedrockAccount(item, index, account, error)) {
             error = "Invalid ViaProxy Bedrock account at saved index " +
                 std::to_string(index) + ": " + error;
             return false;

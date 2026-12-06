@@ -16,12 +16,6 @@ struct JavaLoginAuthenticator::PendingLogin {
     bool verificationComplete{false};
 };
 
-struct JavaLoginAuthenticator::VerificationJob {
-    net::ConnectionId connection{0U};
-    std::shared_ptr<PendingLogin> login;
-    std::string serverHash;
-};
-
 JavaLoginAuthenticator::JavaLoginAuthenticator(
     net::JavaTcpGateway& gateway,
     JavaHttpGet http_get,

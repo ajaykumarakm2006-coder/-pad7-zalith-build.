@@ -77,7 +77,11 @@ public:
 
 private:
     struct PendingLogin;
-    struct VerificationJob;
+    struct VerificationJob {
+        net::ConnectionId connection{0U};
+        std::shared_ptr<PendingLogin> login;
+        std::string serverHash;
+    };
 
     void workerLoop() noexcept;
 
