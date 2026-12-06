@@ -16,6 +16,8 @@
 #include <openssl/ec.h>
 #include <openssl/evp.h>
 #include <openssl/obj_mac.h>
+#include <openssl/ecdsa.h>
+#include <openssl/bn.h>
 #include <openssl/pkcs12.h>
 
 namespace {
@@ -64,6 +66,7 @@ std::string makeJwt(std::string_view payload) {
 struct EncodedKeyPair {
     std::string publicKey;
     std::string privateKey;
+    std::shared_ptr<EVP_PKEY> key;
 };
 
 EncodedKeyPair makeKeyPair(int curveNid) {
@@ -92,10 +95,13 @@ EncodedKeyPair makeKeyPair(int curveNid) {
     check(i2d_PKCS8_PRIV_KEY_INFO(privateInfo, &privateCursor) == privateLength,
         "could not encode private key DER");
 
-    EncodedKeyPair pair{base64(publicDer), base64(privateDer)};
+    EncodedKeyPair pair{
+        base64(publicDer),
+        base64(privateDer),
+        std::shared_ptr<EVP_PKEY>(key, [](EVP_PKEY* value) { EVP_PKEY_free(value); })
+    };
     OPENSSL_cleanse(privateDer.data(), privateDer.size());
     PKCS8_PRIV_KEY_INFO_free(privateInfo);
-    EVP_PKEY_free(key);
     return pair;
 }
 
@@ -121,17 +127,63 @@ std::string keyPairJson(EncodedKeyPair const& pair) {
         jsonString(pair.privateKey) + "}";
 }
 
+
+std::string makeEs384Jwt(EVP_PKEY* key, std::string_view payload) {
+    const std::string header = base64Url(R"({"alg":"ES384"})");
+    const std::string signingInput = header + "." + base64Url(payload);
+
+    EVP_MD_CTX* context = EVP_MD_CTX_new();
+    check(context != nullptr, "could not allocate ES384 signing context");
+    check(EVP_DigestSignInit(context, nullptr, EVP_sha384(), nullptr, key) == 1,
+        "could not initialize ES384 signer");
+
+    std::size_t derLength = 0U;
+    check(EVP_DigestSign(
+        context, nullptr, &derLength,
+        reinterpret_cast<unsigned char const*>(signingInput.data()), signingInput.size()
+    ) == 1, "ES384 signature size query failed");
+    std::vector<std::uint8_t> derSignature(derLength);
+    check(EVP_DigestSign(
+        context, derSignature.data(), &derLength,
+        reinterpret_cast<unsigned char const*>(signingInput.data()), signingInput.size()
+    ) == 1, "ES384 signing failed");
+    EVP_MD_CTX_free(context);
+    derSignature.resize(derLength);
+
+    const unsigned char* cursor = derSignature.data();
+    ECDSA_SIG* parsed = d2i_ECDSA_SIG(
+        nullptr, &cursor, static_cast<long>(derSignature.size())
+    );
+    check(parsed != nullptr && cursor == derSignature.data() + derSignature.size(),
+        "could not parse DER ES384 signature");
+    const BIGNUM* r = nullptr;
+    const BIGNUM* signatureS = nullptr;
+    ECDSA_SIG_get0(parsed, &r, &signatureS);
+    std::array<std::uint8_t, 96> rawSignature{};
+    check(r != nullptr && signatureS != nullptr &&
+        BN_bn2binpad(r, rawSignature.data(), 48) == 48 &&
+        BN_bn2binpad(signatureS, rawSignature.data() + 48, 48) == 48,
+        "could not encode ES384 JOSE signature");
+    ECDSA_SIG_free(parsed);
+    OPENSSL_cleanse(derSignature.data(), derSignature.size());
+    const std::string encodedSignature = base64Url(rawSignature);
+    OPENSSL_cleanse(rawSignature.data(), rawSignature.size());
+    return signingInput + "." + encodedSignature;
+}
+
 std::string makeBedrockAccountJson(
     EncodedKeyPair const& sessionKey,
     EncodedKeyPair const& deviceKey,
     std::int64_t multiplayerExpiryMs,
     std::string_view xuid = "1234567890",
-    std::string_view displayName = "NativePlayer"
+    std::string_view displayName = "NativePlayer",
+    std::string_view multiplayerTokenOverride = {}
 ) {
     const std::string multiplayerPayload =
         std::string("{\"xname\":") + jsonString(displayName) +
         ",\"xid\":" + jsonString(xuid) + "}";
-    const std::string multiplayerToken = makeJwt(multiplayerPayload);
+    const std::string multiplayerToken = multiplayerTokenOverride.empty()
+        ? makeJwt(multiplayerPayload) : std::string(multiplayerTokenOverride);
     const std::string mojangJwt = makeJwt(R"({"identityPublicKey":"placeholder"})");
     const std::string identityJwt = makeJwt(R"({"extraData":{"displayName":"NativePlayer"}})");
 
@@ -203,7 +255,7 @@ void testLoadsExistingViaProxyBedrockAccountAndKeepsOriginalIndex() {
     );
     check(material.has_value(), "saved Bedrock account could not make login material: " + error);
     check(material->authentication_type == native::auth::BedrockAuthenticationType::full,
-        "saved authenticated Bedrock account was not marked as Full auth");
+        "unverified multiplayer token was not classified as Full auth");
     check(material->multiplayer_token_expires_at_unix_ms == 4'102'444'800'000LL,
         "multiplayer token expiry was not preserved");
 }
@@ -257,6 +309,39 @@ void testRejectsMalformedBedrockKeypairAndKeepsPreviousStore() {
         "failed reload partially replaced the previous account store");
 }
 
+
+void testSessionSignedMultiplayerTokenUsesSelfSignedAuthentication() {
+    const auto sessionKey = makeKeyPair(NID_secp384r1);
+    const auto deviceKey = makeKeyPair(NID_X9_62_prime256v1);
+    const std::string payload =
+        R"({"xname":"NativePlayer","xid":"1234567890"})";
+    const std::string signedToken = makeEs384Jwt(sessionKey.key.get(), payload);
+    const auto accountJson = makeBedrockAccountJson(
+        sessionKey,
+        deviceKey,
+        4'102'444'800'000LL,
+        "1234567890",
+        "NativePlayer",
+        signedToken
+    );
+
+    ViaProxyBedrockAccountStore store;
+    std::string error;
+    check(store.loadFromJson(makeSavesJson(accountJson), error),
+        "signed saved Bedrock account failed to load: " + error);
+    const auto* account = store.findBySavedIndex(1U);
+    check(account != nullptr, "signed saved account index was not preserved");
+
+    const auto material = account->makeLoginMaterial(
+        makeJwt(R"({"SkinId":"test"})"),
+        1'700'000'000'000LL,
+        error
+    );
+    check(material.has_value(), "signed multiplayer token could not make login material: " + error);
+    check(material->authentication_type == native::auth::BedrockAuthenticationType::self_signed,
+        "session-key-signed multiplayer JWT was not classified as SelfSigned");
+}
+
 void testMalformedSavesJsonFailsClosed() {
     ViaProxyBedrockAccountStore store;
     std::string error;
@@ -275,6 +360,7 @@ int main() {
         testLoadsExistingViaProxyBedrockAccountAndKeepsOriginalIndex();
         testExpiredAccountCanBeImportedButCannotBeUsedForLogin();
         testRejectsMalformedBedrockKeypairAndKeepsPreviousStore();
+        testSessionSignedMultiplayerTokenUsesSelfSignedAuthentication();
         testMalformedSavesJsonFailsClosed();
         std::cout << "Native ViaProxy Bedrock account store tests: all tests passed\n";
         return 0;

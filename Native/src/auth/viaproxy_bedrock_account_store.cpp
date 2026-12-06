@@ -156,6 +156,89 @@ private:
     return true;
 }
 
+[[nodiscard]] bool verifyEs384JwtWithSessionKey(
+    std::string_view token,
+    EVP_PKEY* sessionKey
+) noexcept {
+    if (sessionKey == nullptr || EVP_PKEY_get_base_id(sessionKey) != EVP_PKEY_EC ||
+        EVP_PKEY_get_bits(sessionKey) != 384) {
+        return false;
+    }
+
+    const auto first = token.find('.');
+    const auto second = first == std::string_view::npos
+        ? std::string_view::npos : token.find('.', first + 1U);
+    if (first == std::string_view::npos || second == std::string_view::npos ||
+        first == 0U || second == first + 1U || second + 1U >= token.size() ||
+        token.find('.', second + 1U) != std::string_view::npos) {
+        return false;
+    }
+
+    std::string decodeError;
+    std::vector<std::uint8_t> rawSignature;
+    if (!decodeBase64Url(token.substr(second + 1U), rawSignature, decodeError) ||
+        rawSignature.size() != 96U) {
+        OPENSSL_cleanse(rawSignature.data(), rawSignature.size());
+        return false;
+    }
+
+    constexpr std::size_t CoordinateBytes = 48U;
+    BIGNUM* r = BN_bin2bn(rawSignature.data(), static_cast<int>(CoordinateBytes), nullptr);
+    BIGNUM* signatureS = BN_bin2bn(
+        rawSignature.data() + CoordinateBytes,
+        static_cast<int>(CoordinateBytes),
+        nullptr
+    );
+    OPENSSL_cleanse(rawSignature.data(), rawSignature.size());
+    if (r == nullptr || signatureS == nullptr) {
+        BN_free(r);
+        BN_free(signatureS);
+        return false;
+    }
+
+    ECDSA_SIG* rawEcdsa = ECDSA_SIG_new();
+    if (rawEcdsa == nullptr || ECDSA_SIG_set0(rawEcdsa, r, signatureS) != 1) {
+        ECDSA_SIG_free(rawEcdsa);
+        BN_free(r);
+        BN_free(signatureS);
+        return false;
+    }
+
+    const int derLength = i2d_ECDSA_SIG(rawEcdsa, nullptr);
+    if (derLength <= 0 || derLength > 256) {
+        ECDSA_SIG_free(rawEcdsa);
+        return false;
+    }
+    std::vector<std::uint8_t> derSignature(static_cast<std::size_t>(derLength));
+    unsigned char* derCursor = derSignature.data();
+    const int written = i2d_ECDSA_SIG(rawEcdsa, &derCursor);
+    ECDSA_SIG_free(rawEcdsa);
+    if (written != derLength) {
+        OPENSSL_cleanse(derSignature.data(), derSignature.size());
+        return false;
+    }
+
+    EVP_MD_CTX* rawContext = EVP_MD_CTX_new();
+    if (rawContext == nullptr) {
+        OPENSSL_cleanse(derSignature.data(), derSignature.size());
+        return false;
+    }
+
+    const std::string_view signingInput = token.substr(0U, second);
+    const bool valid =
+        EVP_DigestVerifyInit(rawContext, nullptr, EVP_sha384(), nullptr, sessionKey) == 1 &&
+        EVP_DigestVerify(
+            rawContext,
+            derSignature.data(),
+            derSignature.size(),
+            reinterpret_cast<unsigned char const*>(signingInput.data()),
+            signingInput.size()
+        ) == 1;
+    EVP_MD_CTX_free(rawContext);
+    OPENSSL_cleanse(derSignature.data(), derSignature.size());
+    return valid;
+}
+
 [[nodiscard]] bool isCompactJwt(std::string_view token) noexcept {
     if (token.empty() || token.size() > MaxJwtBytes) {
         return false;
@@ -584,7 +667,11 @@ std::optional<BedrockLoginMaterial> ViaProxyBedrockAccount::makeLoginMaterial(
         return std::nullopt;
     }
     BedrockLoginMaterial material;
-    material.authentication_type = BedrockAuthenticationType::full;
+    // ViaBedrock chooses SelfSigned when the saved multiplayer JWT verifies
+    // against this account's P-384 session key. Otherwise it uses Full auth.
+    material.authentication_type = verifyEs384JwtWithSessionKey(
+        multiplayerToken(), session_key_pair.get()
+    ) ? BedrockAuthenticationType::self_signed : BedrockAuthenticationType::full;
     material.multiplayer_token.assign(multiplayerToken());
     material.skin_jwt = std::move(skin_jwt);
     material.multiplayer_token_expires_at_unix_ms = multiplayer_token_expire_time_ms;
