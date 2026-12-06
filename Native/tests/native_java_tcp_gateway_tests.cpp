@@ -1,6 +1,7 @@
 #include "native/net/java_tcp_gateway.hpp"
 #include "native/protocol/java_var_int.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <condition_variable>
