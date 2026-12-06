@@ -260,23 +260,6 @@ std::vector<std::uint8_t> rsaEncrypt(
     return encrypted;
 }
 
-std::vector<std::uint8_t> aesEncrypt(
-    EVP_CIPHER_CTX* context,
-    std::span<std::uint8_t const> plaintext
-) {
-    std::vector<std::uint8_t> output(plaintext.size() + EVP_MAX_BLOCK_LENGTH);
-    int outputLength = 0;
-    check(EVP_EncryptUpdate(
-        context, output.data(), &outputLength,
-        plaintext.data(), static_cast<int>(plaintext.size())
-    ) == 1, "client AES CFB8 encrypt failed");
-    check(outputLength >= 0 &&
-        static_cast<std::size_t>(outputLength) == plaintext.size(),
-        "client AES CFB8 encrypt returned wrong output size");
-    output.resize(static_cast<std::size_t>(outputLength));
-    return output;
-}
-
 std::vector<std::uint8_t> aesDecrypt(
     EVP_CIPHER_CTX* context,
     std::span<std::uint8_t const> ciphertext
