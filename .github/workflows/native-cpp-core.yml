@@ -110,9 +110,14 @@ jobs:
         run: |
           $checkout = "D:\\a\\NativeRepo"
           $auth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$env:GH_TOKEN"))
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" clone --depth 1 --branch $env:GITHUB_REF_NAME "https://github.com/$env:GITHUB_REPOSITORY.git" $checkout
+          New-Item -ItemType Directory -Force $checkout | Out-Null
+          git -C $checkout init
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git -C $checkout checkout --detach $env:GITHUB_SHA
+          git -C $checkout remote add origin "https://github.com/$env:GITHUB_REPOSITORY.git"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C $checkout -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" fetch --no-tags --depth 1 origin $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C $checkout checkout --detach FETCH_HEAD
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Set up xmake
