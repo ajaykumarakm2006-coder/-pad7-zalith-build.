@@ -71,6 +71,11 @@ public:
         std::string& error
     );
 
+    [[nodiscard]] bool disconnect(
+        ConnectionId connection,
+        DisconnectReason reason = DisconnectReason::protocol_error
+    );
+
     // Encodes one packet payload as VarInt length + payload, then queues it.
     [[nodiscard]] bool sendPacket(
         ConnectionId connection,

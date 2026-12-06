@@ -260,6 +260,13 @@ bool JavaTcpGateway::enableEncryption(
     return true;
 }
 
+bool JavaTcpGateway::disconnect(
+    ConnectionId connection,
+    DisconnectReason reason
+) {
+    return mTransport.disconnect(connection, reason);
+}
+
 bool JavaTcpGateway::sendPacket(
     ConnectionId connection,
     std::span<std::uint8_t const> packetPayload

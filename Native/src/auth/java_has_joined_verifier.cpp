@@ -83,7 +83,8 @@ constexpr std::string_view SessionServerEndpoint =
     constexpr char Hex[] = "0123456789ABCDEF";
     std::string encoded;
     encoded.reserve(value.size());
-    for (unsigned char byte : value) {
+    for (char rawByte : value) {
+        const auto byte = static_cast<unsigned char>(rawByte);
         const bool unreserved =
             (byte >= 'A' && byte <= 'Z') ||
             (byte >= 'a' && byte <= 'z') ||
