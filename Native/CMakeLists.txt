@@ -35,24 +35,7 @@ target_compile_features(native_status_server PRIVATE cxx_std_20)
 
 if(WIN32)
     target_link_libraries(native_protocol PUBLIC ws2_32)
-    add_executable(native_bedrock_login_packet_tests
-        tests/native_bedrock_login_packet_tests.cpp
-    )
-    target_link_libraries(native_bedrock_login_packet_tests PRIVATE native_protocol)
-    target_compile_features(native_bedrock_login_packet_tests PRIVATE cxx_std_20)
 
-    if(MSVC)
-        target_compile_options(native_bedrock_login_packet_tests PRIVATE /W4 /permissive-)
-    else()
-        target_compile_options(native_bedrock_login_packet_tests PRIVATE
-            -Wall
-            -Wextra
-            -Wpedantic
-            -Wconversion
-            -Wsign-conversion
-        )
-    endif()
-    add_test(NAME native_bedrock_login_packet_tests COMMAND native_bedrock_login_packet_tests)
 
 endif()
 
@@ -184,5 +167,24 @@ if(BUILD_TESTING)
         )
     endif()
     add_test(NAME native_bounded_packet_queue_tests COMMAND native_bounded_packet_queue_tests)
+
+    add_executable(native_bedrock_login_packet_tests
+        tests/native_bedrock_login_packet_tests.cpp
+    )
+    target_link_libraries(native_bedrock_login_packet_tests PRIVATE native_protocol)
+    target_compile_features(native_bedrock_login_packet_tests PRIVATE cxx_std_20)
+
+    if(MSVC)
+        target_compile_options(native_bedrock_login_packet_tests PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(native_bedrock_login_packet_tests PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+            -Wconversion
+            -Wsign-conversion
+        )
+    endif()
+    add_test(NAME native_bedrock_login_packet_tests COMMAND native_bedrock_login_packet_tests)
 
 endif()
