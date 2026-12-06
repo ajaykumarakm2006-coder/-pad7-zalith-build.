@@ -19,6 +19,9 @@ The first milestones are a portable C++20 protocol core, bounded in-process TCP 
 - A Java handshake/status/login-start protocol state machine, wired into each TCP session.
 - A native Bedrock Login packet encoder that accepts an already-issued Bedrock multiplayer JWT and skin JWT, preserves the Full/SelfSigned mode explicitly, rejects expired/malformed credentials, and emits the current ViaBedrock Login field layout.
 - A tested Java online-mode server-hash helper (SHA-1 over server ID + shared secret + DER public key, rendered as Minecraft's signed hexadecimal integer) for the future `hasJoined` verification request.
+- RSA/PKCS#1-v1.5 key exchange for Java Login Encryption Request/Response, constant-time verify-token checking, and continuous AES-128/CFB8 encrypt/decrypt contexts.
+- A transport write hook and per-connection gateway encryption state so the outer packet-length VarInt is encrypted together with packet ID and payload.
+- Parsing of bounded RSA-encrypted fields in Encryption Response and transition to Login Acknowledged after encryption.
 - Validation of handshake fields and UTF-8 server address strings.
 - Recognition of status request, status ping, and Login Start without pretending login is authenticated.
 - An explicit `on_login_start` handoff callback for a future native authentication handler; absent/rejecting handlers still receive the tested status-only Login Disconnect.
@@ -41,7 +44,7 @@ The first milestones are a portable C++20 protocol core, bounded in-process TCP 
 
 ## Build and test
 
-Requirements: CMake 3.20+ and a C++20 compiler.
+Requirements: CMake 3.20+, a C++20 compiler, and OpenSSL 3.x (Crypto).
 
 ```sh
 cmake -S Native -B Native/build -DCMAKE_BUILD_TYPE=Release
@@ -50,7 +53,7 @@ ctest --test-dir Native/build --build-config Release --output-on-failure
 ./Native/build/native_status_server 0.0.0.0 25580
 ```
 
-No external library is required for the protocol-core milestone.
+OpenSSL Crypto is required for the RSA and AES login exchange.
 
 ## Repository layout
 

@@ -11,6 +11,7 @@ option_end()
 -- This adapter is pinned to the isolated test ABI: LeviLamina 26.60.13 / BDS 1.26.60.6.
 add_requires("levilamina 26.60.13", {configs = {target_type = get_config("target_type")}})
 add_requires("levibuildscript")
+add_requires("openssl", {configs = {shared = false}})
 
 if not has_config("vs_runtime") then
     set_runtimes("MD")
@@ -24,7 +25,7 @@ target("native-java-gateway")
         add_cxflags("/EHsc", "/utf-8", "/W4")
         set_toolchains("clang-cl")
     end
-    add_packages("levilamina")
+    add_packages("levilamina", "openssl")
     add_syslinks("ws2_32")
     set_kind("shared")
     set_languages("c++20")

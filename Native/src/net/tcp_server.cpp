@@ -498,7 +498,28 @@ void TcpServer::run() noexcept {
 
             for (auto& pending : pendingWrites) {
                 const auto found = sessions.find(pending.connection);
-                if (found != sessions.end()) {
+                if (found == sessions.end()) {
+                    continue;
+                }
+
+                if (mCallbacks.on_prepare_write) {
+                    std::vector<std::uint8_t> prepared;
+                    bool accepted = false;
+                    try {
+                        accepted = mCallbacks.on_prepare_write(
+                            pending.connection,
+                            pending.bytes,
+                            prepared
+                        );
+                    } catch (...) {
+                        accepted = false;
+                    }
+                    if (!accepted || prepared.empty()) {
+                        disconnect(pending.connection, DisconnectReason::callback_error);
+                        continue;
+                    }
+                    found->second.outbound.push_back(std::move(prepared));
+                } else {
                     found->second.outbound.push_back(std::move(pending.bytes));
                 }
             }

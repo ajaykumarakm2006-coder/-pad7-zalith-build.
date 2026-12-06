@@ -43,6 +43,10 @@ struct TcpServerCallbacks {
     // they need to be retained. Callbacks run on the one I/O thread and should
     // not block or call stop().
     std::function<void(ConnectionId, std::span<std::uint8_t const>)> on_data;
+    // Runs on the I/O thread immediately before queued bytes are appended to
+    // the socket write queue. It may apply a continuous stream transform such
+    // as AES/CFB8. Return false to close the connection.
+    std::function<bool(ConnectionId, std::span<std::uint8_t const>, std::vector<std::uint8_t>&)> on_prepare_write;
     std::function<void(ConnectionId, DisconnectReason)> on_disconnect;
 };
 

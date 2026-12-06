@@ -1,6 +1,7 @@
 #include "native/net/java_tcp_gateway.hpp"
 
 #include "native/protocol/java_var_int.hpp"
+#include "native/auth/java_encryption_session.hpp"
 
 #include <exception>
 #include <limits>
@@ -63,13 +64,24 @@ bool JavaTcpGateway::start(
     };
 
     transportCallbacks.on_data = [this, statusJson](ConnectionId connection, std::span<std::uint8_t const> bytes) {
+        std::vector<std::uint8_t> decrypted;
+        std::span<std::uint8_t const> inputBytes = bytes;
+        if (auto encryption = encryptionSessionFor(connection)) {
+            std::string encryptionError;
+            if (!encryption->decrypt(bytes, decrypted, encryptionError)) {
+                (void)mTransport.disconnect(connection, DisconnectReason::protocol_error);
+                return;
+            }
+            inputBytes = decrypted;
+        }
+
         if (!mSessions) {
             (void)mTransport.disconnect(connection, DisconnectReason::protocol_error);
             return;
         }
 
         std::vector<std::vector<std::uint8_t>> completedFrames;
-        const auto status = mSessions->feed(connection, bytes, completedFrames);
+        const auto status = mSessions->feed(connection, inputBytes, completedFrames);
         if (status != protocol::SessionFeedStatus::ok) {
             (void)mTransport.disconnect(connection, DisconnectReason::protocol_error);
             return;
@@ -113,6 +125,16 @@ bool JavaTcpGateway::start(
                 // default disconnect.
             }
 
+            if (protocolResult.event == protocol::JavaProtocolEvent::encryption_response) {
+                const bool accepted =
+                    mCallbacks.on_encryption_response &&
+                    mCallbacks.on_encryption_response(connection, protocolResult);
+                if (!accepted) {
+                    (void)mTransport.disconnect(connection, DisconnectReason::protocol_error);
+                    return;
+                }
+            }
+
             if (protocolResult.event == protocol::JavaProtocolEvent::status_request) {
                 auto statusPacket = protocol::encodeVarInt(0);
                 const auto jsonLength = protocol::encodeVarInt(static_cast<std::int32_t>(statusJson.size()));
@@ -149,11 +171,28 @@ bool JavaTcpGateway::start(
         }
     };
 
+    transportCallbacks.on_prepare_write = [this](
+        ConnectionId connection,
+        std::span<std::uint8_t const> bytes,
+        std::vector<std::uint8_t>& prepared
+    ) {
+        if (auto encryption = encryptionSessionFor(connection)) {
+            std::string encryptionError;
+            return encryption->encrypt(bytes, prepared, encryptionError);
+        }
+        prepared.assign(bytes.begin(), bytes.end());
+        return true;
+    };
+
     transportCallbacks.on_disconnect = [this](ConnectionId connection, DisconnectReason reason) {
         if (mSessions) {
             mSessions->close(connection);
         }
         mProtocolSessions.erase(connection);
+        {
+            std::lock_guard lock(mEncryptionMutex);
+            mEncryptionSessions.erase(connection);
+        }
         if (mCallbacks.on_disconnect) {
             mCallbacks.on_disconnect(connection, reason);
         }
@@ -180,7 +219,45 @@ void JavaTcpGateway::stop() noexcept {
     }
     mCallbacks = {};
     mProtocolSessions.clear();
+    {
+        std::lock_guard lock(mEncryptionMutex);
+        mEncryptionSessions.clear();
+    }
     mMaxFrameBytes = 0U;
+}
+
+std::shared_ptr<auth::JavaEncryptionSession> JavaTcpGateway::encryptionSessionFor(
+    ConnectionId connection
+) const {
+    std::lock_guard lock(mEncryptionMutex);
+    const auto found = mEncryptionSessions.find(connection);
+    return found == mEncryptionSessions.end() ? nullptr : found->second;
+}
+
+bool JavaTcpGateway::enableEncryption(
+    ConnectionId connection,
+    std::shared_ptr<auth::JavaEncryptionSession> session,
+    std::string& error
+) {
+    if (!session || !session->isEnabled()) {
+        error = "Cannot enable a null or unvalidated Java encryption session";
+        return false;
+    }
+    if (!mTransport.send(connection, {})) {
+        error = "Java TCP connection is no longer active";
+        return false;
+    }
+
+    {
+        std::lock_guard lock(mEncryptionMutex);
+        if (mEncryptionSessions.contains(connection)) {
+            error = "Java encryption is already enabled for this connection";
+            return false;
+        }
+        mEncryptionSessions.emplace(connection, std::move(session));
+    }
+    error.clear();
+    return true;
 }
 
 bool JavaTcpGateway::sendPacket(

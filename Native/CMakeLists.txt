@@ -2,6 +2,8 @@ cmake_minimum_required(VERSION 3.20)
 
 project(Native VERSION 0.1.0 LANGUAGES CXX)
 
+find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -9,6 +11,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_library(native_protocol STATIC
     src/auth/bedrock_login_packet.cpp
     src/auth/java_server_hash.cpp
+    src/auth/java_encryption_session.cpp
     src/net/bounded_packet_queue.cpp
     src/protocol/java_var_int.cpp
     src/protocol/java_frame_decoder.cpp
@@ -26,7 +29,7 @@ target_include_directories(native_protocol
 target_compile_features(native_protocol PUBLIC cxx_std_20)
 
 find_package(Threads REQUIRED)
-target_link_libraries(native_protocol PUBLIC Threads::Threads)
+target_link_libraries(native_protocol PUBLIC Threads::Threads OpenSSL::Crypto)
 
 add_executable(native_status_server
     apps/native_status_server.cpp
@@ -207,5 +210,25 @@ if(BUILD_TESTING)
         )
     endif()
     add_test(NAME native_java_server_hash_tests COMMAND native_java_server_hash_tests)
+
+
+    add_executable(native_java_encryption_tests
+        tests/native_java_encryption_tests.cpp
+    )
+    target_link_libraries(native_java_encryption_tests PRIVATE native_protocol OpenSSL::Crypto)
+    target_compile_features(native_java_encryption_tests PRIVATE cxx_std_20)
+
+    if(MSVC)
+        target_compile_options(native_java_encryption_tests PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(native_java_encryption_tests PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+            -Wconversion
+            -Wsign-conversion
+        )
+    endif()
+    add_test(NAME native_java_encryption_tests COMMAND native_java_encryption_tests)
 
 endif()

@@ -146,6 +146,69 @@ void testMalformedLoginStartIsRejected() {
     }
 }
 
+
+void testEncryptionResponseFieldsAreParsedAndBounded() {
+    JavaProtocolSession session;
+    const auto handshake = makeHandshake(777, "test.example", 25565,
+        static_cast<std::int32_t>(JavaNextState::login));
+    check(session.processPacket(handshake).ok(), "login handshake setup failed");
+
+    const std::string username = "EncryptMe";
+    std::vector<std::uint8_t> loginStart{0x00U};
+    appendVarInt(loginStart, static_cast<std::int32_t>(username.size()));
+    loginStart.insert(loginStart.end(), username.begin(), username.end());
+    loginStart.insert(loginStart.end(), 16U, 0x00U);
+    check(session.processPacket(loginStart).event == JavaProtocolEvent::login_start,
+        "login start setup failed");
+
+    std::vector<std::uint8_t> response{0x01U};
+    const std::vector<std::uint8_t> secret{1U, 2U, 3U, 4U, 5U, 6U};
+    const std::vector<std::uint8_t> token{7U, 8U, 9U, 10U};
+    appendVarInt(response, static_cast<std::int32_t>(secret.size()));
+    response.insert(response.end(), secret.begin(), secret.end());
+    appendVarInt(response, static_cast<std::int32_t>(token.size()));
+    response.insert(response.end(), token.begin(), token.end());
+
+    const auto parsed = session.processPacket(response);
+    check(parsed.ok() && parsed.event == JavaProtocolEvent::encryption_response,
+        "well-formed Encryption Response was not recognized");
+    check(parsed.encrypted_shared_secret == secret,
+        "encrypted shared secret bytes were not preserved");
+    check(parsed.encrypted_verify_token == token,
+        "encrypted verify token bytes were not preserved");
+    check(session.state() == JavaProtocolState::encryption_response_received,
+        "session did not advance after Encryption Response");
+
+    const std::vector<std::uint8_t> acknowledged{0x03U};
+    const auto ack = session.processPacket(acknowledged);
+    check(ack.ok() && ack.event == JavaProtocolEvent::login_acknowledged,
+        "Login Acknowledged was not recognized after encryption setup");
+    check(session.state() == JavaProtocolState::configuration,
+        "session did not switch to configuration after Login Acknowledged");
+}
+
+void testMalformedEncryptionResponseIsRejected() {
+    const auto handshake = makeHandshake(777, "localhost", 25565,
+        static_cast<std::int32_t>(JavaNextState::login));
+    JavaProtocolSession session;
+    check(session.processPacket(handshake).ok(), "login handshake setup failed");
+
+    const std::string username = "Malformed";
+    std::vector<std::uint8_t> loginStart{0x00U};
+    appendVarInt(loginStart, static_cast<std::int32_t>(username.size()));
+    loginStart.insert(loginStart.end(), username.begin(), username.end());
+    loginStart.insert(loginStart.end(), 16U, 0x00U);
+    check(session.processPacket(loginStart).ok(), "login start setup failed");
+
+    // A declared byte-array length extending beyond the packet is invalid.
+    const std::vector<std::uint8_t> truncated{0x01U, 0x80U, 0x04U, 0x01U};
+    const auto parsed = session.processPacket(truncated);
+    check(parsed.error == JavaProtocolError::malformed_encryption_response,
+        "truncated RSA Encryption Response was accepted");
+    check(session.state() == JavaProtocolState::closed,
+        "malformed Encryption Response did not close the protocol session");
+}
+
 void testMalformedHandshakeAndUnsupportedStateCloseSession() {
     {
         JavaProtocolSession session;
@@ -181,6 +244,8 @@ int main() {
         testStatusHandshakeAndPing();
         testLoginHandshakeParsesUntrustedLoginIdentity();
         testMalformedLoginStartIsRejected();
+        testEncryptionResponseFieldsAreParsedAndBounded();
+        testMalformedEncryptionResponseIsRejected();
         testMalformedHandshakeAndUnsupportedStateCloseSession();
         std::cout << "Native protocol state tests: all tests passed\n";
         return 0;

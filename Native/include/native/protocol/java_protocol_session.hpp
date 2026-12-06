@@ -21,6 +21,8 @@ enum class JavaProtocolState {
     status,
     login,
     login_start_received,
+    encryption_response_received,
+    configuration,
     closed,
 };
 
@@ -30,6 +32,8 @@ enum class JavaProtocolEvent {
     status_request,
     status_ping,
     login_start,
+    encryption_response,
+    login_acknowledged,
 };
 
 enum class JavaProtocolError {
@@ -41,6 +45,7 @@ enum class JavaProtocolError {
     malformed_status_request,
     malformed_status_ping,
     malformed_login_start,
+    malformed_encryption_response,
     session_closed,
 };
 
@@ -60,18 +65,22 @@ struct JavaProtocolResult {
     // separate online-mode session verification step succeeds.
     std::string login_username;
     std::array<std::uint8_t, 16> login_uuid{};
+    std::vector<std::uint8_t> encrypted_shared_secret;
+    std::vector<std::uint8_t> encrypted_verify_token;
 
     [[nodiscard]] bool ok() const noexcept { return error == JavaProtocolError::none; }
 };
 
 // Minimal version-independent outer Java connection state machine.
-// Handles the handshake envelope, status request/ping, and Login Start schema.
+// Handles the handshake envelope, status request/ping, Login Start, and the
+// RSA-encrypted Encryption Response schema.
 // Login name/UUID are untrusted identifiers until online-mode auth succeeds.
 class JavaProtocolSession final {
 public:
     static constexpr std::size_t MaxHandshakeAddressBytes = 1020U;
     static constexpr std::size_t MaxLoginStartNameBytes = 64U;
     static constexpr std::size_t MaxLoginStartPayloadBytes = 82U;
+    static constexpr std::size_t MaxEncryptedArrayBytes = 512U;
 
     [[nodiscard]] JavaProtocolResult processPacket(std::span<std::uint8_t const> payload);
 

@@ -7,9 +7,12 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <span>
 #include <string>
 #include <unordered_map>
+
+namespace native::auth { class JavaEncryptionSession; }
 
 namespace native::net {
 
@@ -29,6 +32,10 @@ struct JavaTcpGatewayCallbacks {
     // or false, the gateway sends its explicit status-only Login Disconnect.
     // The parsed username/UUID are untrusted until Java online-mode auth passes.
     std::function<bool(ConnectionId, protocol::JavaProtocolResult const&)> on_login_start;
+    // Called for a syntactically valid Encryption Response. The handler must
+    // decrypt/validate the RSA fields, verify the token, call enableEncryption,
+    // and begin the HTTPS session check before accepting the player.
+    std::function<bool(ConnectionId, protocol::JavaProtocolResult const&)> on_encryption_response;
     // The payload excludes the outer Java VarInt frame length. Its span is
     // valid only during this callback. Return false to disconnect the client.
     std::function<bool(ConnectionId, protocol::JavaProtocolResult const&)> on_protocol_event;
@@ -55,6 +62,15 @@ public:
 
     void stop() noexcept;
 
+    // Installs an already-validated Java AES/CFB8 stream for one connection.
+    // All future incoming bytes are decrypted before framing, and all future
+    // outgoing framed bytes are encrypted at the socket write boundary.
+    [[nodiscard]] bool enableEncryption(
+        ConnectionId connection,
+        std::shared_ptr<auth::JavaEncryptionSession> session,
+        std::string& error
+    );
+
     // Encodes one packet payload as VarInt length + payload, then queues it.
     [[nodiscard]] bool sendPacket(
         ConnectionId connection,
@@ -65,10 +81,16 @@ public:
     [[nodiscard]] std::uint16_t boundPort() const noexcept { return mTransport.boundPort(); }
 
 private:
+    [[nodiscard]] std::shared_ptr<auth::JavaEncryptionSession> encryptionSessionFor(
+        ConnectionId connection
+    ) const;
+
     TcpServer mTransport;
     std::unique_ptr<protocol::JavaSessionManager> mSessions;
     std::unordered_map<ConnectionId, protocol::JavaProtocolSession> mProtocolSessions;
     JavaTcpGatewayCallbacks mCallbacks;
+    mutable std::mutex mEncryptionMutex;
+    std::unordered_map<ConnectionId, std::shared_ptr<auth::JavaEncryptionSession>> mEncryptionSessions;
     std::size_t mMaxFrameBytes{0U};
 };
 

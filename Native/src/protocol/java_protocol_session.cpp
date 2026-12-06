@@ -103,6 +103,26 @@ namespace {
 }
 
 
+[[nodiscard]] bool readByteArray(
+    std::span<std::uint8_t const> input,
+    std::size_t& offset,
+    std::vector<std::uint8_t>& value
+) {
+    std::int32_t signedLength = 0;
+    if (!readVarInt(input, offset, signedLength) || signedLength <= 0) {
+        return false;
+    }
+    const auto length = static_cast<std::size_t>(signedLength);
+    if (length > JavaProtocolSession::MaxEncryptedArrayBytes ||
+        length > input.size() - offset) {
+        return false;
+    }
+    value.assign(input.begin() + static_cast<std::ptrdiff_t>(offset),
+        input.begin() + static_cast<std::ptrdiff_t>(offset + length));
+    offset += length;
+    return true;
+}
+
 [[nodiscard]] bool readLoginStartName(
     std::span<std::uint8_t const> input,
     std::size_t& offset,
@@ -243,6 +263,33 @@ JavaProtocolResult JavaProtocolSession::processPacket(std::span<std::uint8_t con
         result.event = JavaProtocolEvent::login_start;
         mState = JavaProtocolState::login_start_received;
         return result;
+    }
+
+    if (mState == JavaProtocolState::login_start_received) {
+        if (packetId != 1) {
+            mState = JavaProtocolState::closed;
+            return fail(JavaProtocolError::unexpected_packet);
+        }
+
+        JavaProtocolResult result;
+        if (!readByteArray(payload, offset, result.encrypted_shared_secret) ||
+            !readByteArray(payload, offset, result.encrypted_verify_token) ||
+            offset != payload.size()) {
+            mState = JavaProtocolState::closed;
+            return fail(JavaProtocolError::malformed_encryption_response);
+        }
+        result.event = JavaProtocolEvent::encryption_response;
+        mState = JavaProtocolState::encryption_response_received;
+        return result;
+    }
+
+    if (mState == JavaProtocolState::encryption_response_received) {
+        if (packetId == 3 && offset == payload.size()) {
+            JavaProtocolResult result;
+            result.event = JavaProtocolEvent::login_acknowledged;
+            mState = JavaProtocolState::configuration;
+            return result;
+        }
     }
 
     mState = JavaProtocolState::closed;
