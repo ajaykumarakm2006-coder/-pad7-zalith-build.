@@ -295,4 +295,24 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME native_viaproxy_bedrock_account_store_tests COMMAND native_viaproxy_bedrock_account_store_tests)
 
+
+    add_executable(native_bedrock_skin_jwt_tests
+        tests/native_bedrock_skin_jwt_tests.cpp
+    )
+    target_link_libraries(native_bedrock_skin_jwt_tests PRIVATE native_protocol OpenSSL::Crypto)
+    target_compile_features(native_bedrock_skin_jwt_tests PRIVATE cxx_std_20)
+
+    if(MSVC)
+        target_compile_options(native_bedrock_skin_jwt_tests PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(native_bedrock_skin_jwt_tests PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+            -Wconversion
+            -Wsign-conversion
+        )
+    endif()
+    add_test(NAME native_bedrock_skin_jwt_tests COMMAND native_bedrock_skin_jwt_tests)
+
 endif()
