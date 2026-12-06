@@ -160,8 +160,8 @@ private:
     std::string_view token,
     EVP_PKEY* sessionKey
 ) noexcept {
-    if (sessionKey == nullptr || EVP_PKEY_get_base_id(sessionKey) != EVP_PKEY_EC ||
-        EVP_PKEY_get_bits(sessionKey) != 384) {
+    if (sessionKey == nullptr || EVP_PKEY_base_id(sessionKey) != EVP_PKEY_EC ||
+        EVP_PKEY_bits(sessionKey) != 384) {
         return false;
     }
 
@@ -445,10 +445,10 @@ private:
 
     const bool validPair =
         privateKey != nullptr &&
-        EVP_PKEY_get_base_id(publicKey) == EVP_PKEY_EC &&
-        EVP_PKEY_get_base_id(privateKey) == EVP_PKEY_EC &&
-        EVP_PKEY_get_bits(publicKey) == expectedBits &&
-        EVP_PKEY_get_bits(privateKey) == expectedBits &&
+        EVP_PKEY_base_id(publicKey) == EVP_PKEY_EC &&
+        EVP_PKEY_base_id(privateKey) == EVP_PKEY_EC &&
+        EVP_PKEY_bits(publicKey) == expectedBits &&
+        EVP_PKEY_bits(privateKey) == expectedBits &&
         validGroup &&
         EVP_PKEY_cmp(publicKey, privateKey) == 1;
 

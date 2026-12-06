@@ -183,8 +183,8 @@ constexpr std::size_t MaxJwtBytes = 8U * 1024U * 1024U;
 }
 
 [[nodiscard]] bool validateSessionKey(EVP_PKEY* key, std::string& error) {
-    if (key == nullptr || EVP_PKEY_get_base_id(key) != EVP_PKEY_EC ||
-        EVP_PKEY_get_bits(key) != 384) {
+    if (key == nullptr || EVP_PKEY_base_id(key) != EVP_PKEY_EC ||
+        EVP_PKEY_bits(key) != 384) {
         error = "Bedrock skin JWT requires a P-384 EC session private key";
         return false;
     }

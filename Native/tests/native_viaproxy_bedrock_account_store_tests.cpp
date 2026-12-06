@@ -236,10 +236,10 @@ void testLoadsExistingViaProxyBedrockAccountAndKeepsOriginalIndex() {
     check(account->device_id == "12345678-1234-4abc-8def-1234567890ab",
         "saved Bedrock device ID was not preserved");
     check(account->session_key_pair != nullptr &&
-        EVP_PKEY_get_bits(account->session_key_pair.get()) == 384,
+        EVP_PKEY_bits(account->session_key_pair.get()) == 384,
         "P-384 session private key was not loaded");
     check(account->device_key_pair != nullptr &&
-        EVP_PKEY_get_bits(account->device_key_pair.get()) == 256,
+        EVP_PKEY_bits(account->device_key_pair.get()) == 256,
         "P-256 device private key was not loaded");
     check(account->hasRefreshToken() && account->hasDeviceSigningKey(),
         "saved MSA refresh token or device signing key was not retained");
