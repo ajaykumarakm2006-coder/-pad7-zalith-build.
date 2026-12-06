@@ -26,7 +26,7 @@ target("native-java-gateway")
         set_toolchains("clang-cl")
     end
     add_packages("levilamina", "openssl")
-    add_syslinks("ws2_32")
+    add_syslinks("ws2_32", "winhttp")
     set_kind("shared")
     set_languages("c++20")
     set_symbols("debug")

@@ -18,7 +18,9 @@ The first milestones are a portable C++20 protocol core, bounded in-process TCP 
 - A loopback integration test for accepting a client, receiving bytes, replying, and disconnecting.
 - A Java handshake/status/login-start protocol state machine, wired into each TCP session.
 - A native Bedrock Login packet encoder that accepts an already-issued Bedrock multiplayer JWT and skin JWT, preserves the Full/SelfSigned mode explicitly, rejects expired/malformed credentials, and emits the current ViaBedrock Login field layout.
-- A tested Java online-mode server-hash helper (SHA-1 over server ID + shared secret + DER public key, rendered as Minecraft's signed hexadecimal integer) for the future `hasJoined` verification request.
+- A tested Java online-mode server-hash helper (SHA-1 over server ID + shared secret + DER public key, rendered as Minecraft's signed hexadecimal integer).
+- A Mojang `hasJoined` verifier that validates HTTP status, profile UUID, and case-insensitive profile-name matching; its URL and JSON handling are covered by mock-transport tests.
+- A Windows WinHTTP HTTPS GET client for the BDS adapter, with TLS certificate validation enabled and a bounded response body.
 - RSA/PKCS#1-v1.5 key exchange for Java Login Encryption Request/Response, constant-time verify-token checking, and continuous AES-128/CFB8 encrypt/decrypt contexts.
 - A transport write hook and per-connection gateway encryption state so the outer packet-length VarInt is encrypted together with packet ID and payload.
 - Parsing of bounded RSA-encrypted fields in Encryption Response and transition to Login Acknowledged after encryption.

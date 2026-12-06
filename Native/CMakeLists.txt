@@ -12,6 +12,7 @@ add_library(native_protocol STATIC
     src/auth/bedrock_login_packet.cpp
     src/auth/java_server_hash.cpp
     src/auth/java_encryption_session.cpp
+    src/auth/java_has_joined_verifier.cpp
     src/net/bounded_packet_queue.cpp
     src/protocol/java_var_int.cpp
     src/protocol/java_frame_decoder.cpp
@@ -230,5 +231,25 @@ if(BUILD_TESTING)
         )
     endif()
     add_test(NAME native_java_encryption_tests COMMAND native_java_encryption_tests)
+
+
+    add_executable(native_java_has_joined_tests
+        tests/native_java_has_joined_tests.cpp
+    )
+    target_link_libraries(native_java_has_joined_tests PRIVATE native_protocol)
+    target_compile_features(native_java_has_joined_tests PRIVATE cxx_std_20)
+
+    if(MSVC)
+        target_compile_options(native_java_has_joined_tests PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(native_java_has_joined_tests PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+            -Wconversion
+            -Wsign-conversion
+        )
+    endif()
+    add_test(NAME native_java_has_joined_tests COMMAND native_java_has_joined_tests)
 
 endif()
