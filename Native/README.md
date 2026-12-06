@@ -22,6 +22,7 @@ The first milestones are a portable C++20 protocol core, bounded in-process TCP 
 - A Mojang `hasJoined` verifier that validates HTTP status, profile UUID, and case-insensitive profile-name matching; its URL and JSON handling are covered by mock-transport tests.
 - A bounded Java online-mode authentication worker pool that validates RSA responses, enables AES/CFB8, and runs `hasJoined` off the shared socket I/O thread. The authenticated callback receives Mojang's verified profile independently of the untrusted Login Start UUID.
 - A Windows WinHTTP HTTPS GET client for the BDS adapter, with TLS certificate validation enabled and a bounded response body.
+- A read-only importer for ViaProxy's saved `accountsV4` BedrockAccount records, including the saved P-384 session key, optional P-256 device key, XUID/Bedrock UUID, multiplayer token, certificate chain and MSA refresh credentials.
 - RSA/PKCS#1-v1.5 key exchange for Java Login Encryption Request/Response, constant-time verify-token checking, and continuous AES-128/CFB8 encrypt/decrypt contexts.
 - A transport write hook and per-connection gateway encryption state so the outer packet-length VarInt is encrypted together with packet ID and payload.
 - Parsing of bounded RSA-encrypted fields in Encryption Response and transition to Login Acknowledged after encryption.
