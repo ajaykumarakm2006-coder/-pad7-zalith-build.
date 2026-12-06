@@ -4,6 +4,7 @@
 #include "ll/api/thread/ServerThreadExecutor.h"
 
 #include "mc/network/NetworkSystem.h"
+#include "mc/deps/certificates/WebKey.h"
 
 #include <atomic>
 #include <chrono>
