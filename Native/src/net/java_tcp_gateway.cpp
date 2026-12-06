@@ -88,23 +88,29 @@ bool JavaTcpGateway::start(
                 return;
             }
             if (protocolResult.event == protocol::JavaProtocolEvent::login_start) {
-                // Return a protocol-level login disconnect so a client sees a
-                // useful explanation instead of a silent TCP close. This is
-                // still a status-only endpoint: it does not authenticate or
-                // create a Bedrock player.
-                const std::string reason =
-                    R"json({"text":"Native test endpoint is status-only. Java login and gameplay translation are not enabled yet."})json";
-                auto disconnectPacket = protocol::encodeVarInt(0);
-                const auto reasonLength =
-                    protocol::encodeVarInt(static_cast<std::int32_t>(reason.size()));
-                disconnectPacket.insert(
-                    disconnectPacket.end(), reasonLength.begin(), reasonLength.end()
-                );
-                disconnectPacket.insert(disconnectPacket.end(), reason.begin(), reason.end());
-                if (!sendPacket(connection, disconnectPacket)) {
-                    (void)mTransport.disconnect(connection, DisconnectReason::io_error);
+                const bool handedOff =
+                    mCallbacks.on_login_start &&
+                    mCallbacks.on_login_start(connection, protocolResult);
+                if (!handedOff) {
+                    // Preserve the status-only behaviour until an application
+                    // installs an authentication/session handler.
+                    const std::string reason =
+                        R"json({"text":"Native test endpoint is status-only. Java login and gameplay translation are not enabled yet."})json";
+                    auto disconnectPacket = protocol::encodeVarInt(0);
+                    const auto reasonLength =
+                        protocol::encodeVarInt(static_cast<std::int32_t>(reason.size()));
+                    disconnectPacket.insert(
+                        disconnectPacket.end(), reasonLength.begin(), reasonLength.end()
+                    );
+                    disconnectPacket.insert(disconnectPacket.end(), reason.begin(), reason.end());
+                    if (!sendPacket(connection, disconnectPacket)) {
+                        (void)mTransport.disconnect(connection, DisconnectReason::io_error);
+                    }
+                    return;
                 }
-                return;
+                // The handler accepted ownership. Continue through the common
+                // protocol-event/raw-packet callbacks below without sending a
+                // default disconnect.
             }
 
             if (protocolResult.event == protocol::JavaProtocolEvent::status_request) {

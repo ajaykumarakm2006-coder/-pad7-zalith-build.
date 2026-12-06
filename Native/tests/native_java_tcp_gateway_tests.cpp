@@ -67,17 +67,20 @@ public:
     }
 };
 
-void setTimeout(TestSocket socket) {
+void setTimeoutMs(TestSocket socket, unsigned long milliseconds) {
 #ifdef _WIN32
-    DWORD timeout = 2000;
+    DWORD timeout = static_cast<DWORD>(milliseconds);
     setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO,
         reinterpret_cast<char const*>(&timeout), static_cast<int>(sizeof(timeout)));
 #else
     timeval timeout{};
-    timeout.tv_sec = 2;
+    timeout.tv_sec = static_cast<time_t>(milliseconds / 1000UL);
+    timeout.tv_usec = static_cast<suseconds_t>((milliseconds % 1000UL) * 1000UL);
     setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
 #endif
 }
+
+void setTimeout(TestSocket socket) { setTimeoutMs(socket, 2000UL); }
 
 int sendBytes(TestSocket socket, std::span<std::uint8_t const> bytes) {
 #ifdef _WIN32
@@ -356,6 +359,123 @@ void testLoginReceivesExplicitDisconnectReason() {
     gateway.stop();
 }
 
+
+void testLoginCanBeHandedToNativeAuthHandler() {
+    JavaTcpGateway gateway;
+    std::mutex mutex;
+    std::condition_variable condition;
+    bool loginSeen = false;
+    bool protocolEventSeen = false;
+    bool packetSeen = false;
+    ConnectionId loginConnection = 0U;
+    std::string loginName;
+    std::array<std::uint8_t, 16> loginUuid{};
+
+    JavaTcpGatewayCallbacks callbacks;
+    callbacks.on_login_start = [&](ConnectionId connection,
+                                   native::protocol::JavaProtocolResult const& event) {
+        std::lock_guard lock(mutex);
+        loginConnection = connection;
+        loginName = event.login_username;
+        loginUuid = event.login_uuid;
+        loginSeen = true;
+        condition.notify_all();
+        return true;
+    };
+    callbacks.on_protocol_event = [&](ConnectionId connection,
+                                      native::protocol::JavaProtocolResult const& event) {
+        if (event.event == native::protocol::JavaProtocolEvent::login_start) {
+            std::lock_guard lock(mutex);
+            protocolEventSeen = connection == loginConnection;
+            condition.notify_all();
+        }
+        return true;
+    };
+    callbacks.on_packet = [&](ConnectionId connection, std::span<std::uint8_t const> payload) {
+        if (!payload.empty() && payload[0] == 0x00U) {
+            std::lock_guard lock(mutex);
+            packetSeen = connection == loginConnection;
+            condition.notify_all();
+        }
+        return true;
+    };
+
+    JavaTcpGatewayConfig config;
+    config.tcp.bind_address = "127.0.0.1";
+    config.tcp.port = 0U;
+    config.tcp.max_connections = 2U;
+    config.sessions.max_sessions = 2U;
+    config.sessions.max_frame_bytes = 2048U;
+    config.sessions.max_input_chunk_bytes = 2048U;
+    config.sessions.max_total_buffered_bytes = 4096U;
+
+    std::string error;
+    check(gateway.start(config, std::move(callbacks), error),
+        "login-handoff gateway start failed: " + error);
+
+    ClientRuntime runtime;
+    TestSocket client = connectClient(gateway.boundPort());
+
+    const std::string host = "localhost";
+    std::vector<std::uint8_t> handshake{0x00U};
+    const auto version = native::protocol::encodeVarInt(777);
+    handshake.insert(handshake.end(), version.begin(), version.end());
+    const auto hostLength = native::protocol::encodeVarInt(
+        static_cast<std::int32_t>(host.size())
+    );
+    handshake.insert(handshake.end(), hostLength.begin(), hostLength.end());
+    handshake.insert(handshake.end(), host.begin(), host.end());
+    handshake.push_back(0x63U);
+    handshake.push_back(0xDDU);
+    handshake.push_back(0x02U);
+    auto handshakeWire = native::protocol::encodeVarInt(
+        static_cast<std::int32_t>(handshake.size())
+    );
+    handshakeWire.insert(handshakeWire.end(), handshake.begin(), handshake.end());
+    check(sendBytes(client, handshakeWire) == static_cast<int>(handshakeWire.size()),
+        "failed to send Login handshake");
+
+    const std::string playerName = "NativeAuthTest";
+    std::vector<std::uint8_t> loginStart{0x00U};
+    const auto nameLength = native::protocol::encodeVarInt(
+        static_cast<std::int32_t>(playerName.size())
+    );
+    loginStart.insert(loginStart.end(), nameLength.begin(), nameLength.end());
+    loginStart.insert(loginStart.end(), playerName.begin(), playerName.end());
+    std::array<std::uint8_t, 16> expectedUuid{};
+    for (std::size_t i = 0U; i < expectedUuid.size(); ++i) {
+        expectedUuid[i] = static_cast<std::uint8_t>(i + 1U);
+        loginStart.push_back(expectedUuid[i]);
+    }
+    auto loginWire = native::protocol::encodeVarInt(
+        static_cast<std::int32_t>(loginStart.size())
+    );
+    loginWire.insert(loginWire.end(), loginStart.begin(), loginStart.end());
+    check(sendBytes(client, loginWire) == static_cast<int>(loginWire.size()),
+        "failed to send Login Start");
+
+    {
+        std::unique_lock lock(mutex);
+        check(condition.wait_for(lock, std::chrono::seconds(2), [&] {
+            return loginSeen && protocolEventSeen && packetSeen;
+        }), "Native authentication handler did not receive Login Start");
+        check(loginName == playerName, "login handoff changed the username");
+        check(loginUuid == expectedUuid, "login handoff changed the UUID bytes");
+        check(loginConnection != 0U, "login handoff supplied an invalid connection ID");
+    }
+
+    // A true handoff must keep the socket alive and must not enqueue the
+    // status-only Login Disconnect. A short receive timeout is the expected result.
+    setTimeoutMs(client, 250UL);
+    std::uint8_t unexpected = 0U;
+    const int receiveResult = receiveBytes(client, &unexpected, 1U);
+    check(receiveResult < 0,
+        "gateway closed or sent a default disconnect after accepted login handoff");
+
+    closeTestSocket(client);
+    gateway.stop();
+}
+
 void testMalformedFrameIsDisconnected() {
     JavaTcpGateway gateway;
     JavaTcpGatewayConfig config;
@@ -392,6 +512,7 @@ int main() {
         testMalformedFrameIsDisconnected();
         testStatusQueryAndPingReply();
         testLoginReceivesExplicitDisconnectReason();
+        testLoginCanBeHandedToNativeAuthHandler();
         std::cout << "Native Java TCP gateway tests: all tests passed\n";
         return 0;
     } catch (std::exception const& error) {

@@ -23,6 +23,12 @@ struct JavaTcpGatewayConfig {
 
 struct JavaTcpGatewayCallbacks {
     std::function<void(ConnectionId)> on_connect;
+    // Called for a syntactically valid Java Login Start. Return true only when
+    // the application has taken ownership of this login and will continue
+    // authentication/translation asynchronously or synchronously. If absent
+    // or false, the gateway sends its explicit status-only Login Disconnect.
+    // The parsed username/UUID are untrusted until Java online-mode auth passes.
+    std::function<bool(ConnectionId, protocol::JavaProtocolResult const&)> on_login_start;
     // The payload excludes the outer Java VarInt frame length. Its span is
     // valid only during this callback. Return false to disconnect the client.
     std::function<bool(ConnectionId, protocol::JavaProtocolResult const&)> on_protocol_event;
