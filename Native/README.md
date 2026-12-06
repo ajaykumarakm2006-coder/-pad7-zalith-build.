@@ -17,6 +17,7 @@ The first milestones are a portable C++20 protocol core, bounded in-process TCP 
 - A one-I/O-thread TCP listener with bounded per-connection/global outbound queues and per-client read/write work budgets for fairness.
 - A loopback integration test for accepting a client, receiving bytes, replying, and disconnecting.
 - A Java handshake/status/login-start protocol state machine, wired into each TCP session.
+- A native Bedrock Login packet encoder that accepts an already-issued Bedrock multiplayer JWT and skin JWT, preserves the Full/SelfSigned mode explicitly, rejects expired/malformed credentials, and emits the current ViaBedrock Login field layout.
 - Validation of handshake fields and UTF-8 server address strings.
 - Recognition of status request, status ping, and Login Start without pretending login is authenticated.
 - Protocol-state validation before raw packet callbacks are dispatched.
@@ -24,7 +25,7 @@ The first milestones are a portable C++20 protocol core, bounded in-process TCP 
 - An explicit Java Login Disconnect explanation until online-mode authentication and BDS peer integration are implemented.
 - Standalone CMake tests that do not require BDS or LeviLamina.
 
-**This is not yet a server plugin and cannot accept playable Java clients.** The `native_status_server` executable is strictly a server-list status/ping test: it responds to status queries and then explicitly rejects login attempts. Complete Java login/session authentication, Bedrock identity mapping, BDS peer integration, compression/encryption, and gameplay translation are not implemented.
+**This is not yet a server plugin and cannot accept playable Java clients.** The `native_status_server` executable is strictly a server-list status/ping test: it responds to status queries and then explicitly rejects login attempts. Complete Java login/session authentication, Microsoft/Xbox token acquisition and refresh, secure account-state import/storage, Bedrock session-key handling, BDS peer integration, compression/encryption, and gameplay translation are not implemented. The new Bedrock Login encoder is only a packet-building primitive: it does not verify JWT signatures or mint/refresh credentials; BDS must validate the signed tokens.
 
 ## Design constraints
 

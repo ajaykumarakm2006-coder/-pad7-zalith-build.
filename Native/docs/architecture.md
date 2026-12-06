@@ -45,7 +45,7 @@ Owns Java packet framing, VarInts, packet IDs, protocol states, compression, enc
 
 ### 3. Authentication and account mapper
 
-Validates the Java player's online-mode session and maps the authenticated identity to the player's already-linked Bedrock account record. A Bedrock-side login must use valid Bedrock authentication/session material. A Java Microsoft account token is not silently treated as a Bedrock multiplayer token.
+Validates the Java player's online-mode session and maps the authenticated identity to the player's already-linked Bedrock account record. A Bedrock-side login must use valid Bedrock authentication/session material. A Java Microsoft account token is not silently treated as a Bedrock multiplayer token. The native core now has a bounded Bedrock Login packet encoder matching ViaBedrock's current authInfo/skin-JWT field layout. It accepts a Bedrock multiplayer JWT, skin JWT, explicit Full/SelfSigned mode, and multiplayer-token expiry. It performs structural/expiry checks only; it does not create credentials, refresh tokens, verify JWT signatures, or replace Microsoft/Xbox account authentication. The next auth layer must import or mint real Bedrock credentials, retain the matching ECDSA session keypair for the post-login ECDH handshake, and keep secrets out of source control.
 
 Existing player-account registrations must be preserved. No registration reset, fabricated JWT, token substitution, or authentication bypass is allowed.
 

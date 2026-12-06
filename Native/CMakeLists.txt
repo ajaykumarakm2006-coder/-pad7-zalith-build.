@@ -7,6 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(native_protocol STATIC
+    src/auth/bedrock_login_packet.cpp
     src/net/bounded_packet_queue.cpp
     src/protocol/java_var_int.cpp
     src/protocol/java_frame_decoder.cpp
@@ -34,6 +35,25 @@ target_compile_features(native_status_server PRIVATE cxx_std_20)
 
 if(WIN32)
     target_link_libraries(native_protocol PUBLIC ws2_32)
+    add_executable(native_bedrock_login_packet_tests
+        tests/native_bedrock_login_packet_tests.cpp
+    )
+    target_link_libraries(native_bedrock_login_packet_tests PRIVATE native_protocol)
+    target_compile_features(native_bedrock_login_packet_tests PRIVATE cxx_std_20)
+
+    if(MSVC)
+        target_compile_options(native_bedrock_login_packet_tests PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(native_bedrock_login_packet_tests PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+            -Wconversion
+            -Wsign-conversion
+        )
+    endif()
+    add_test(NAME native_bedrock_login_packet_tests COMMAND native_bedrock_login_packet_tests)
+
 endif()
 
 if(MSVC)
