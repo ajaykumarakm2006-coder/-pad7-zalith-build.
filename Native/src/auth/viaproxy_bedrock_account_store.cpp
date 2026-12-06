@@ -10,7 +10,8 @@
 #include <fstream>
 #include <limits>
 #include <memory>
-#include <openssl/core_names.h>
+#include <openssl/ec.h>
+#include <openssl/obj_mac.h>
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <openssl/pkcs12.h>
@@ -340,15 +341,24 @@ private:
     PKCS8_PRIV_KEY_INFO_free(privateInfo);
     OPENSSL_cleanse(privateDer.data(), privateDer.size());
 
-    std::array<char, 80> groupName{};
-    std::size_t groupNameLength = 0U;
+    const auto curveNidForName = [](std::string_view name) noexcept -> int {
+        if (name == "secp384r1") return NID_secp384r1;
+        if (name == "prime256v1") return NID_X9_62_prime256v1;
+        return NID_undef;
+    };
+    const auto expectedCurveNid = curveNidForName(expectedGroup);
+    const EC_KEY* publicEcKey = EVP_PKEY_get0_EC_KEY(publicKey);
+    const EC_KEY* privateEcKey = privateKey == nullptr
+        ? nullptr : EVP_PKEY_get0_EC_KEY(privateKey);
+    const EC_GROUP* publicGroup = publicEcKey == nullptr
+        ? nullptr : EC_KEY_get0_group(publicEcKey);
+    const EC_GROUP* privateGroup = privateEcKey == nullptr
+        ? nullptr : EC_KEY_get0_group(privateEcKey);
     const bool validGroup =
-        privateKey != nullptr &&
-        EVP_PKEY_get_utf8_string_param(
-            privateKey, OSSL_PKEY_PARAM_GROUP_NAME,
-            groupName.data(), groupName.size(), &groupNameLength
-        ) == 1 &&
-        std::string_view(groupName.data(), groupNameLength) == expectedGroup;
+        expectedCurveNid != NID_undef &&
+        publicGroup != nullptr && privateGroup != nullptr &&
+        EC_GROUP_get_curve_name(publicGroup) == expectedCurveNid &&
+        EC_GROUP_get_curve_name(privateGroup) == expectedCurveNid;
 
     const bool validPair =
         privateKey != nullptr &&
@@ -357,7 +367,7 @@ private:
         EVP_PKEY_get_bits(publicKey) == expectedBits &&
         EVP_PKEY_get_bits(privateKey) == expectedBits &&
         validGroup &&
-        EVP_PKEY_eq(publicKey, privateKey) == 1;
+        EVP_PKEY_cmp(publicKey, privateKey) == 1;
 
     EVP_PKEY_free(publicKey);
     if (!validPair) {

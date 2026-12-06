@@ -10,7 +10,8 @@
 #include <limits>
 #include <memory>
 #include <openssl/bn.h>
-#include <openssl/core_names.h>
+#include <openssl/ec.h>
+#include <openssl/obj_mac.h>
 #include <openssl/crypto.h>
 #include <openssl/ecdsa.h>
 #include <openssl/evp.h>
@@ -186,13 +187,9 @@ constexpr std::size_t MaxJwtBytes = 8U * 1024U * 1024U;
         error = "Bedrock skin JWT requires a P-384 EC session private key";
         return false;
     }
-    std::array<char, 64> group{};
-    std::size_t groupLength = 0U;
-    if (EVP_PKEY_get_utf8_string_param(
-            key, OSSL_PKEY_PARAM_GROUP_NAME,
-            group.data(), group.size(), &groupLength
-        ) != 1 ||
-        std::string_view(group.data(), groupLength) != "secp384r1") {
+    const EC_KEY* ecKey = EVP_PKEY_get0_EC_KEY(key);
+    const EC_GROUP* group = ecKey == nullptr ? nullptr : EC_KEY_get0_group(ecKey);
+    if (group == nullptr || EC_GROUP_get_curve_name(group) != NID_secp384r1) {
         error = "Bedrock skin JWT session key is not on secp384r1";
         return false;
     }

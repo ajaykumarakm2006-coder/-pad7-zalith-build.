@@ -15,6 +15,7 @@ add_library(native_protocol STATIC
     src/auth/java_has_joined_verifier.cpp
     src/auth/java_login_authenticator.cpp
     src/auth/viaproxy_bedrock_account_store.cpp
+    src/auth/bedrock_skin_jwt.cpp
     src/json/value.cpp
     src/net/bounded_packet_queue.cpp
     src/protocol/java_var_int.cpp
